@@ -511,11 +511,12 @@ tr.row-d td{background:var(--amber-bg)}
         <input type="password" id="approvPinInp" class="pin-inp" maxlength="4" placeholder="....">
         <button class="btn btn-g" onclick="checkApprovPin()">Unlock</button>
       </div>
+      <label style="display:flex;align-items:center;gap:7px;justify-content:center;margin-top:12px;font-size:13px;color:var(--muted);cursor:pointer"><input type="checkbox" id="approvRememberChk"> Keep unlocked on this device</label>
       <div class="pin-err" id="approvPinErr">Incorrect PIN. Please try again.</div>
     </div>
   </div>
   <div id="approvContent" style="display:none">
-    <div class="lock-bar">&#x1F513; Approvals unlocked - Reject restores balance automatically<button class="btn btn-o btn-sm" style="margin-left:auto" onclick="lockApprov()">Lock</button></div>
+    <div class="lock-bar" style="flex-wrap:wrap">&#x1F513; Approvals unlocked - Reject restores balance automatically<span id="approvRememberTag" style="display:none;font-size:12px">(kept unlocked on this device)</span><span style="margin-left:auto;display:flex;align-items:center;gap:7px">Approving as <input type="text" id="approverNameInp" style="width:170px;padding:5px 8px;border:1px solid #fde68a;border-radius:6px;font-size:13px" onchange="saveApproverName()"></span><button class="btn btn-o btn-sm" onclick="lockApprov()">Lock</button></div>
     <div class="card accent-l">
       <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px">
         <div class="card-title">&#x23F3; Pending Requests</div>
@@ -939,6 +940,7 @@ document.addEventListener('DOMContentLoaded', function() {
   document.getElementById('adjPinInp').addEventListener('keydown',    function(e) { if (e.key === 'Enter') checkAdjPin(); });
   document.getElementById('adminPinInp').addEventListener('keydown',  function(e) { if (e.key === 'Enter') checkAdminPin(); });
   document.getElementById('approvPinInp').addEventListener('keydown', function(e) { if (e.key === 'Enter') checkApprovPin(); });
+  if (lsGet(APPROV_KEY) === '1') openApprovContent();
   document.getElementById('uploadPinInp').addEventListener('keydown', function(e) { if (e.key === 'Enter') checkUploadPin(); });
   document.getElementById('cfgPinInp').addEventListener('keydown',    function(e) { if (e.key === 'Enter') checkCfgPin(); });
   loadEmployees();
@@ -991,8 +993,21 @@ function checkAdjPin() { pinCheck('adjPinInp', 'adjPinErr', function() { documen
 function lockAdj() { document.getElementById('adjPinScreen').style.display = 'block'; document.getElementById('adjContent').style.display = 'none'; document.getElementById('adjPinInp').value = ''; }
 function checkAdminPin() { pinCheck('adminPinInp', 'adminPinErr', function() { adminOpen = true; document.getElementById('adminPinScreen').style.display = 'none'; document.getElementById('adminContent').style.display = 'block'; document.getElementById('adminNavBtn').classList.add('unlocked'); loadAdminLog(); }); }
 function lockAdmin() { adminOpen = false; document.getElementById('adminPinScreen').style.display = 'block'; document.getElementById('adminContent').style.display = 'none'; document.getElementById('adminNavBtn').classList.remove('unlocked'); document.getElementById('adminPinInp').value = ''; }
-function checkApprovPin() { pinCheck('approvPinInp', 'approvPinErr', function() { document.getElementById('approvPinScreen').style.display = 'none'; document.getElementById('approvContent').style.display = 'block'; loadPending(); loadApprovalHistory(); populateApHistDepts(); }); }
-function lockApprov() { document.getElementById('approvPinScreen').style.display = 'block'; document.getElementById('approvContent').style.display = 'none'; document.getElementById('approvPinInp').value = ''; }
+var APPROV_KEY = 'mjsr_leave_approv_unlocked', APPROVER_KEY = 'mjsr_leave_approver_name';
+function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+function lsDel(k) { try { localStorage.removeItem(k); } catch (e) {} }
+function getApproverName() { var el = document.getElementById('approverNameInp'); var v = el ? el.value.trim() : ''; return v || lsGet(APPROVER_KEY) || 'Martin Schultz'; }
+function saveApproverName() { var v = document.getElementById('approverNameInp').value.trim(); if (v) lsSet(APPROVER_KEY, v); else document.getElementById('approverNameInp').value = getApproverName(); }
+function openApprovContent() {
+  document.getElementById('approvPinScreen').style.display = 'none';
+  document.getElementById('approvContent').style.display = 'block';
+  document.getElementById('approverNameInp').value = lsGet(APPROVER_KEY) || 'Martin Schultz';
+  document.getElementById('approvRememberTag').style.display = lsGet(APPROV_KEY) === '1' ? 'inline' : 'none';
+  loadPending(); loadApprovalHistory(); populateApHistDepts();
+}
+function checkApprovPin() { pinCheck('approvPinInp', 'approvPinErr', function() { if (document.getElementById('approvRememberChk').checked) lsSet(APPROV_KEY, '1'); openApprovContent(); }); }
+function lockApprov() { lsDel(APPROV_KEY); document.getElementById('approvRememberChk').checked = false; document.getElementById('approvPinScreen').style.display = 'block'; document.getElementById('approvContent').style.display = 'none'; document.getElementById('approvPinInp').value = ''; }
 function checkUploadPin() { pinCheck('uploadPinInp', 'uploadPinErr', function() { document.getElementById('uploadPinScreen').style.display = 'none'; document.getElementById('uploadContent').style.display = 'block'; }); }
 function lockUpload() { document.getElementById('uploadPinScreen').style.display = 'block'; document.getElementById('uploadContent').style.display = 'none'; document.getElementById('uploadPinInp').value = ''; }
 function checkCfgPin() { pinCheck('cfgPinInp', 'cfgPinErr', function() { cfgOpen = true; document.getElementById('cfgPinScreen').style.display = 'none'; document.getElementById('cfgContent').style.display = 'block'; document.getElementById('configNavBtn').classList.add('unlocked'); loadAllCfg(); }); }
@@ -1228,25 +1243,29 @@ async function loadPending(){
         '<td style="font-size:12px">'+e.submittedBy+'</td>'+
         '<td style="font-size:12px;color:var(--muted)">'+(e.notes||'-')+'</td>'+
         '<td style="white-space:nowrap">'+
-          '<button class="btn btn-g btn-sm" style="margin-right:5px" data-idx="'+idx+'" onclick="approveFromIdx(this.dataset.idx)">Approve</button>'+
-          '<button class="btn btn-r btn-sm" data-idx="'+idx+'" onclick="rejectFromIdx(this.dataset.idx)">Reject</button>'+
+          '<button class="btn btn-g btn-sm" style="margin-right:5px" data-idx="'+idx+'" data-logid="'+e.logId+'" onclick="approveFromIdx(this.dataset.idx, this)">Approve</button>'+
+          '<button class="btn btn-r btn-sm" data-idx="'+idx+'" data-logid="'+e.logId+'" onclick="rejectFromIdx(this.dataset.idx)">Reject</button>'+
         '</td></tr>';
     }).join('')+'</tbody></table></div>';
 }
 
-async function doApprove(logId, name, days) { var approvedBy = window.prompt('Approving ' + name + ' - ' + days + ' days. Enter your name:'); if (!approvedBy || !approvedBy.trim()) return; var r = await api({ action:'approveLeave', logId:logId, approvedBy:approvedBy.trim() }); showAlert('pendingAlert', r.success?'s':'e', r.success ? '&#x2713; '+r.message : '&#x2717; '+r.message); if (r.success) { loadPending(); loadApprovalHistory(); } }
-function approveFromIdx(idx){
+async function doApprove(logId, approvedBy, btn) {
+  if (!approvedBy || !approvedBy.trim()) { showAlert('pendingAlert', 'e', '&#x2717; Enter a name in Approving as first.'); return; }
+  if (btn) { btn.disabled = true; btn.textContent = 'Approving...'; }
+  var r = await api({ action:'approveLeave', logId:logId, approvedBy:approvedBy.trim() });
+  showAlert('pendingAlert', r.success?'s':'e', r.success ? '&#x2713; '+logId+' approved. '+r.message : '&#x2717; '+logId+' not approved. '+r.message);
+  if (r.success) { loadPending(); loadApprovalHistory(); } else if (btn) { btn.disabled = false; btn.textContent = 'Approve'; }
+}
+function approveFromIdx(idx, btn){
   var e=pendingEntries[parseInt(idx)]; if(!e)return;
-  var name=window.prompt('Approving '+e.employeeName+' - '+e.leaveType+' Leave ('+e.days+' days). Enter your name:');
-  if(!name||!name.trim())return;
-  doApprove(e.logId,name.trim());
+  doApprove(e.logId, getApproverName(), btn);
 }
 function rejectFromIdx(idx){
   var e=pendingEntries[parseInt(idx)]; if(!e)return;
   openRejectModal(e.logId,e.employeeName,e.leaveType,e.days);
 }
 
-function openRejectModal(logId, name, type, days) { pendingRejectId=logId; document.getElementById('rejectConfirmMsg').textContent='Rejecting '+name+' - '+type+' Leave ('+days+' days). The '+days+' day(s) will be automatically restored to their balance.'; document.getElementById('rejectByInp').value=''; document.getElementById('rejectReasonInp').value=''; clearAlert('rejectModalAlert'); document.getElementById('rejectConfirmBtn').disabled=false; document.getElementById('rejectConfirmBtn').innerHTML='Confirm Rejection'; document.getElementById('rejectModal').style.display='flex'; }
+function openRejectModal(logId, name, type, days) { pendingRejectId=logId; document.getElementById('rejectConfirmMsg').textContent='Rejecting '+name+' - '+type+' Leave ('+days+' days). The '+days+' day(s) will be automatically restored to their balance.'; document.getElementById('rejectByInp').value=getApproverName(); document.getElementById('rejectReasonInp').value=''; clearAlert('rejectModalAlert'); document.getElementById('rejectConfirmBtn').disabled=false; document.getElementById('rejectConfirmBtn').innerHTML='Confirm Rejection'; document.getElementById('rejectModal').style.display='flex'; }
 function closeRejectModal() { document.getElementById('rejectModal').style.display='none'; pendingRejectId=''; }
 async function executeReject() { var by=document.getElementById('rejectByInp').value.trim(),rsn=document.getElementById('rejectReasonInp').value.trim(); if(!by||!rsn){showAlert('rejectModalAlert','e','Please enter your name and a reason.');return;} var btn=document.getElementById('rejectConfirmBtn'); btn.innerHTML='<span class="spin"></span> Processing...'; btn.disabled=true; var r=await api({action:'rejectLeave',logId:pendingRejectId,rejectedBy:by,reason:rsn}); btn.innerHTML='Confirm Rejection'; if(r.success){closeRejectModal();showAlert('pendingAlert','s','&#x2713; '+r.message);loadPending();loadApprovalHistory();}else{showAlert('rejectModalAlert','e','&#x2717; '+r.message);btn.disabled=false;} }
 async function loadApprovalHistory() { var wrap=document.getElementById('apHistTable'),status=document.getElementById('apHistStatus').value,dept=document.getElementById('apHistDept').value,type=document.getElementById('apHistType').value; wrap.innerHTML='<div class="empty"><div class="empty-ic">&#x23F3;</div>Loading...</div>'; var r=await api({action:'getAllLeaveLog',status:status,dept:dept,type:type}); if(!r.success){wrap.innerHTML='<div class="empty">'+r.message+'</div>';return;} if(!r.entries.length){wrap.innerHTML='<div class="empty"><div class="empty-ic">&#x1F4CB;</div>No records found.</div>';return;} var tc={Annual:'annual',Casual:'casual',Sick:'sick',Special:'special',Monthly:'monthly'},sc={Pending:'pending',Approved:'approved',Rejected:'rejected'}; wrap.innerHTML='<div class="tbl-wrap"><table><thead><tr><th>Log ID</th><th>Date</th><th>Employee</th><th>Dept</th><th>Type</th><th>Days</th><th>Start</th><th>End</th><th>Submitted By</th><th>Status</th><th>Notes</th></tr></thead><tbody>'+r.entries.map(function(e){return '<tr><td><code style="font-size:11px">'+e.logId+'</code></td><td style="font-size:12px;color:var(--muted)">'+e.timestamp+'</td><td><strong>'+e.employeeName+'</strong></td><td style="font-size:12px">'+e.department+'</td><td><span class="bdg bdg-'+(tc[e.leaveType]||'annual')+'">'+e.leaveType+'</span></td><td>'+e.days.toFixed(1)+'</td><td style="font-size:12px">'+e.startDate+'</td><td style="font-size:12px">'+e.endDate+'</td><td style="font-size:12px">'+e.submittedBy+'</td><td><span class="bdg bdg-'+(sc[e.status]||'pending')+'">'+e.status+'</span></td><td style="font-size:12px;color:var(--muted)">'+(e.notes||'-')+'</td></tr>';}).join('')+'</tbody></table></div>'; }
