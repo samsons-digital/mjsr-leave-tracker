@@ -393,7 +393,7 @@ tr.row-d td{background:var(--amber-bg)}
       <div class="pin-title">Admin Access Required</div>
       <div class="pin-sub">Enter your PIN to access Adjust Balances</div>
       <div class="pin-row">
-        <input type="password" id="adjPinInp" class="pin-inp" maxlength="4" placeholder="....">
+        <input type="password" id="adjPinInp" class="pin-inp" maxlength="12" placeholder="....">
         <button class="btn btn-g" onclick="checkAdjPin()">Unlock</button>
       </div>
       <div class="pin-err" id="adjPinErr">Incorrect PIN. Please try again.</div>
@@ -439,7 +439,7 @@ tr.row-d td{background:var(--amber-bg)}
       <div class="pin-title">Admin Access Required</div>
       <div class="pin-sub">Enter your PIN to access Edit &amp; Void</div>
       <div class="pin-row">
-        <input type="password" id="adminPinInp" class="pin-inp" maxlength="4" placeholder="....">
+        <input type="password" id="adminPinInp" class="pin-inp" maxlength="12" placeholder="....">
         <button class="btn btn-g" onclick="checkAdminPin()">Unlock</button>
       </div>
       <div class="pin-err" id="adminPinErr">Incorrect PIN. Please try again.</div>
@@ -508,7 +508,7 @@ tr.row-d td{background:var(--amber-bg)}
       <div class="pin-title">Approvals Access</div>
       <div class="pin-sub">Enter your PIN to view and action leave requests</div>
       <div class="pin-row">
-        <input type="password" id="approvPinInp" class="pin-inp" maxlength="4" placeholder="....">
+        <input type="password" id="approvPinInp" class="pin-inp" maxlength="12" placeholder="....">
         <button class="btn btn-g" onclick="checkApprovPin()">Unlock</button>
       </div>
       <label style="display:flex;align-items:center;gap:7px;justify-content:center;margin-top:12px;font-size:13px;color:var(--muted);cursor:pointer"><input type="checkbox" id="approvRememberChk"> Keep unlocked on this device</label>
@@ -566,7 +566,7 @@ tr.row-d td{background:var(--amber-bg)}
       <div class="pin-title">Admin Access Required</div>
       <div class="pin-sub">Enter your PIN to upload new staff</div>
       <div class="pin-row">
-        <input type="password" id="uploadPinInp" class="pin-inp" maxlength="4" placeholder="....">
+        <input type="password" id="uploadPinInp" class="pin-inp" maxlength="12" placeholder="....">
         <button class="btn btn-g" onclick="checkUploadPin()">Unlock</button>
       </div>
       <div class="pin-err" id="uploadPinErr">Incorrect PIN. Please try again.</div>
@@ -665,7 +665,7 @@ tr.row-d td{background:var(--amber-bg)}
       <div class="pin-title">Configuration Access</div>
       <div class="pin-sub">Enter your PIN to manage system configuration</div>
       <div class="pin-row">
-        <input type="password" id="cfgPinInp" class="pin-inp" maxlength="4" placeholder="....">
+        <input type="password" id="cfgPinInp" class="pin-inp" maxlength="12" placeholder="....">
         <button class="btn btn-g" onclick="checkCfgPin()">Unlock</button>
       </div>
       <div class="pin-err" id="cfgPinErr">Incorrect PIN. Please try again.</div>
@@ -841,7 +841,83 @@ tr.row-d td{background:var(--amber-bg)}
 <script>
 'use strict';
 var SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbybU2ee__bYCfvONE0BxcH0q2_bNeInCyyGG-eD00xGUauPCf8pXAiUdoCB8pErwFKH/exec';
-var PIN = '1234';
+// ============== PORTAL LOCK ==============
+// The PIN is checked by the script, never in this page.
+const LK = {
+  key: 'mjsr_leave_lock', url: '', canCancel: true, token: '', tier: '', waiting: null,
+  load() {
+    try { this.token = sessionStorage.getItem(this.key) || localStorage.getItem(this.key) || ''; } catch (e) {}
+    const p = this.token.split('.');
+    if (p.length === 3 && Number(p[1]) > Date.now()) this.tier = p[0]; else this.clear();
+  },
+  save(r, remember) {
+    this.token = r.token; this.tier = r.tier;
+    try { (remember ? localStorage : sessionStorage).setItem(this.key, r.token); } catch (e) {}
+  },
+  clear() {
+    this.token = ''; this.tier = '';
+    try { sessionStorage.removeItem(this.key); localStorage.removeItem(this.key); } catch (e) {}
+  },
+  async post(body) {
+    const res = await fetch(this.url, {
+      method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify(Object.assign({}, body, { token: this.token }))
+    });
+    return JSON.parse(await res.text());
+  },
+  async unlock(pin, remember) {
+    let r;
+    try { r = await this.post({ action: 'unlock', pin: pin, remember: !!remember }); }
+    catch (e) { return { message: 'No connection. Please try again.' }; }
+    if (r.token) { this.save(r, remember); return r; }
+    return { message: r.message || 'Could not unlock. Please try again.' };
+  },
+  // Sends a request. If the script asks for the PIN, shows the box and tries again.
+  async send(body) {
+    while (true) {
+      const used = this.token, r = await this.post(body);
+      if (!r || !r.locked) return r;
+      if (used !== this.token) continue; // signed in while this request was on its way
+      if (!r.needManager) this.clear();
+      if (!await this.ask(r.message)) return r;
+    }
+  },
+  ask(message) {
+    if (this.waiting) return this.waiting;
+    const cancel = this.canCancel || !!this.tier; // staff may step back from a manager screen
+    this.waiting = new Promise(done => {
+      const box = document.createElement('div');
+      box.id = 'lkBox';
+      box.style.cssText = 'position:fixed;inset:0;z-index:99999;display:flex;align-items:center;justify-content:center;padding:20px;background:rgba(15,23,42,.92);font-family:inherit';
+      box.innerHTML = '<form style="background:#fff;border-radius:14px;padding:28px;width:100%;max-width:320px;text-align:center;box-sizing:border-box">' +
+        '<div style="font-size:18px;font-weight:700;color:#1e293b">MJSR Leave Tracker</div>' +
+        '<div id="lkMsg" style="font-size:14px;color:#64748b;margin:8px 0 18px"></div>' +
+        '<input id="lkPin" type="password" inputmode="numeric" maxlength="12" autocomplete="off" aria-label="PIN" style="width:100%;box-sizing:border-box;padding:12px;font-size:20px;letter-spacing:4px;text-align:center;border:1px solid #cbd5e1;border-radius:8px;color:#1e293b;background:#fff">' +
+        '<div id="lkErr" role="alert" style="color:#dc2626;font-size:13px;min-height:18px;margin:8px 0"></div>' +
+        '<button id="lkGo" type="submit" style="width:100%;padding:12px;border:0;border-radius:8px;background:#0f766e;color:#fff;font-size:15px;font-weight:600;cursor:pointer">Unlock</button>' +
+        (cancel ? '<button id="lkNo" type="button" style="width:100%;padding:10px;margin-top:8px;border:0;background:none;color:#64748b;font-size:14px;cursor:pointer">Cancel</button>' : '') +
+        '</form>';
+      document.body.appendChild(box);
+      const $ = id => box.querySelector('#' + id);
+      $('lkMsg').textContent = message || 'Please enter the PIN.';
+      const end = ok => { box.remove(); this.waiting = null; done(ok); };
+      if (cancel) $('lkNo').onclick = () => end(false);
+      box.querySelector('form').onsubmit = async ev => {
+        ev.preventDefault();
+        if (!$('lkPin').value.trim() || $('lkGo').disabled) return;
+        $('lkGo').disabled = true; $('lkGo').textContent = 'Checking...'; $('lkErr').textContent = '';
+        const r = await this.unlock($('lkPin').value.trim(), false);
+        if (r.token) return end(true);
+        $('lkGo').disabled = false; $('lkGo').textContent = 'Unlock';
+        $('lkErr').textContent = r.message; $('lkPin').value = ''; $('lkPin').focus();
+      };
+      $('lkPin').focus();
+    });
+    return this.waiting;
+  }
+};
+LK.url = SCRIPT_URL;
+LK.load();
 var VALID_DEPTS = ['ADMINISTRATION, SEC & PR','ACCOUNTS & FINANCE','INTERNAL AUDIT','CHAIRLIFT & TECHNICAL','ELECTRICAL','CIVIL & CONSTRUCTION','RESTAURANT (F&B)','SALES & SERVICES','MEDIA','SAMSONS-INN RESORT','MINGORA GUEST HOUSE'];
 var VALID_TIERS = ['T1','T2','T3','T4','T5'];
 var employees = [], curEmp = null, curBal = null, histAll = [], voidAll = [], voidPending = null;
@@ -940,7 +1016,7 @@ document.addEventListener('DOMContentLoaded', function() {
   document.getElementById('adjPinInp').addEventListener('keydown',    function(e) { if (e.key === 'Enter') checkAdjPin(); });
   document.getElementById('adminPinInp').addEventListener('keydown',  function(e) { if (e.key === 'Enter') checkAdminPin(); });
   document.getElementById('approvPinInp').addEventListener('keydown', function(e) { if (e.key === 'Enter') checkApprovPin(); });
-  if (lsGet(APPROV_KEY) === '1') openApprovContent();
+  if (lsGet(APPROV_KEY) === '1' && LK.tier === 'M') openApprovContent();
   document.getElementById('uploadPinInp').addEventListener('keydown', function(e) { if (e.key === 'Enter') checkUploadPin(); });
   document.getElementById('cfgPinInp').addEventListener('keydown',    function(e) { if (e.key === 'Enter') checkCfgPin(); });
   loadEmployees();
@@ -955,6 +1031,13 @@ function navTo(tab, btn) {
   document.getElementById('tab-' + tab).classList.add('active');
   if (btn) btn.classList.add('active');
   if (tab === 'dashboard') loadDashboard();
+  if (LK.tier === 'M') {
+    if (tab === 'adjust'    && document.getElementById('adjContent').style.display    === 'none') checkAdjPin();
+    if (tab === 'admin'     && !adminOpen) checkAdminPin();
+    if (tab === 'approvals' && document.getElementById('approvContent').style.display === 'none') checkApprovPin();
+    if (tab === 'upload'    && document.getElementById('uploadContent').style.display === 'none') checkUploadPin();
+    if (tab === 'config'    && !cfgOpen) checkCfgPin();
+  }
   if (['history','adjust','admin','approvals','upload','config'].indexOf(tab) !== -1) fillSelects();
   if (tab === 'adjust'    && document.getElementById('adjContent').style.display    === 'none') setTimeout(function() { document.getElementById('adjPinInp').focus(); }, 80);
   if (tab === 'admin'     && !adminOpen)  setTimeout(function() { document.getElementById('adminPinInp').focus(); }, 80);
@@ -967,8 +1050,7 @@ function navTo(tab, btn) {
 
 async function api(payload) {
   try {
-    var r = await fetch(SCRIPT_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify(payload) });
-    return await r.json();
+    return await LK.send(payload);
   } catch(e) { return { success: false, message: 'Network error: ' + e.message }; }
 }
 
@@ -977,22 +1059,29 @@ function showAlert(id, type, msg) {
   var cls = { s:'alert-s',  e:'alert-e',  i:'alert-i',  w:'alert-w'  };
   document.getElementById(id).innerHTML = '<div class="alert ' + cls[type] + '"><i>' + ic[type] + '</i><span>' + msg + '</span></div>';
 }
+// Text typed into the open request form is shown as text, never as page code.
+function esc(v) { var d = document.createElement('div'); d.textContent = v == null ? '' : String(v); return d.innerHTML.replace(/"/g, '&quot;'); }
 function clearAlert(id) { document.getElementById(id).innerHTML = ''; }
 
-function pinCheck(inputId, errId, onSuccess) {
-  if (document.getElementById(inputId).value === PIN) {
-    onSuccess();
-  } else {
-    document.getElementById(errId).style.display = 'block';
-    document.getElementById(inputId).value = '';
-    setTimeout(function() { document.getElementById(errId).style.display = 'none'; }, 3000);
-  }
+// The script checks the PIN. One manager PIN opens every locked tab until it is locked again.
+async function pinCheck(inputId, errId, onSuccess) {
+  if (LK.tier === 'M') { onSuccess(); return; }
+  var inp = document.getElementById(inputId), err = document.getElementById(errId), pin = inp.value.trim();
+  if (!pin || inp.disabled) return;
+  inp.disabled = true;
+  var r = await LK.unlock(pin, inputId === 'approvPinInp' && document.getElementById('approvRememberChk').checked);
+  inp.disabled = false; inp.value = '';
+  if (r.tier === 'M') { onSuccess(); return; }
+  err.textContent = r.token ? 'This needs the manager PIN.' : r.message;
+  err.style.display = 'block'; inp.focus();
+  setTimeout(function() { err.style.display = 'none'; }, 5000);
 }
+function lockPortal() { LK.clear(); lsDel(APPROV_KEY); location.reload(); }
 
 function checkAdjPin() { pinCheck('adjPinInp', 'adjPinErr', function() { document.getElementById('adjPinScreen').style.display = 'none'; document.getElementById('adjContent').style.display = 'block'; fillSelects(); }); }
-function lockAdj() { document.getElementById('adjPinScreen').style.display = 'block'; document.getElementById('adjContent').style.display = 'none'; document.getElementById('adjPinInp').value = ''; }
+function lockAdj() { lockPortal(); }
 function checkAdminPin() { pinCheck('adminPinInp', 'adminPinErr', function() { adminOpen = true; document.getElementById('adminPinScreen').style.display = 'none'; document.getElementById('adminContent').style.display = 'block'; document.getElementById('adminNavBtn').classList.add('unlocked'); loadAdminLog(); }); }
-function lockAdmin() { adminOpen = false; document.getElementById('adminPinScreen').style.display = 'block'; document.getElementById('adminContent').style.display = 'none'; document.getElementById('adminNavBtn').classList.remove('unlocked'); document.getElementById('adminPinInp').value = ''; }
+function lockAdmin() { lockPortal(); }
 var APPROV_KEY = 'mjsr_leave_approv_unlocked', APPROVER_KEY = 'mjsr_leave_approver_name';
 function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
 function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
@@ -1007,11 +1096,11 @@ function openApprovContent() {
   loadPending(); loadApprovalHistory(); populateApHistDepts();
 }
 function checkApprovPin() { pinCheck('approvPinInp', 'approvPinErr', function() { if (document.getElementById('approvRememberChk').checked) lsSet(APPROV_KEY, '1'); openApprovContent(); }); }
-function lockApprov() { lsDel(APPROV_KEY); document.getElementById('approvRememberChk').checked = false; document.getElementById('approvPinScreen').style.display = 'block'; document.getElementById('approvContent').style.display = 'none'; document.getElementById('approvPinInp').value = ''; }
+function lockApprov() { lockPortal(); }
 function checkUploadPin() { pinCheck('uploadPinInp', 'uploadPinErr', function() { document.getElementById('uploadPinScreen').style.display = 'none'; document.getElementById('uploadContent').style.display = 'block'; }); }
-function lockUpload() { document.getElementById('uploadPinScreen').style.display = 'block'; document.getElementById('uploadContent').style.display = 'none'; document.getElementById('uploadPinInp').value = ''; }
+function lockUpload() { lockPortal(); }
 function checkCfgPin() { pinCheck('cfgPinInp', 'cfgPinErr', function() { cfgOpen = true; document.getElementById('cfgPinScreen').style.display = 'none'; document.getElementById('cfgContent').style.display = 'block'; document.getElementById('configNavBtn').classList.add('unlocked'); loadAllCfg(); }); }
-function lockCfg() { cfgOpen = false; document.getElementById('cfgPinScreen').style.display = 'block'; document.getElementById('cfgContent').style.display = 'none'; document.getElementById('configNavBtn').classList.remove('unlocked'); document.getElementById('cfgPinInp').value = ''; }
+function lockCfg() { lockPortal(); }
 
 async function loadEmployees() {
   var r = await api({ action: 'getEmployees' });
@@ -1152,8 +1241,8 @@ function renderAdminLog(rows){
         '<td style="font-size:12px">'+e.department+'</td>'+
         '<td><span class="bdg bdg-'+(tc[e.leaveType]||'annual')+'">'+e.leaveType+'</span></td>'+
         '<td>'+e.days.toFixed(1)+'</td>'+
-        '<td style="font-size:12px">'+e.startDate+'</td>'+
-        '<td style="font-size:12px">'+e.endDate+'</td>'+
+        '<td style="font-size:12px">'+esc(e.startDate)+'</td>'+
+        '<td style="font-size:12px">'+esc(e.endDate)+'</td>'+
         '<td>'+e.balBefore.toFixed(2)+'</td>'+
         '<td><strong>'+e.balAfter.toFixed(2)+'</strong></td>'+
         '<td><span class="bdg bdg-'+(sc[e.status]||'pending')+'">'+e.status+'</span></td>'+
@@ -1238,10 +1327,10 @@ async function loadPending(){
         '<td style="font-size:12px">'+e.department+'</td>'+
         '<td><span class="bdg bdg-'+(tc[e.leaveType]||'annual')+'">'+e.leaveType+'</span></td>'+
         '<td><strong>'+e.days.toFixed(1)+'</strong></td>'+
-        '<td style="font-size:12px">'+e.startDate+'</td>'+
-        '<td style="font-size:12px">'+e.endDate+'</td>'+
-        '<td style="font-size:12px">'+e.submittedBy+'</td>'+
-        '<td style="font-size:12px;color:var(--muted)">'+(e.notes||'-')+'</td>'+
+        '<td style="font-size:12px">'+esc(e.startDate)+'</td>'+
+        '<td style="font-size:12px">'+esc(e.endDate)+'</td>'+
+        '<td style="font-size:12px">'+esc(e.submittedBy)+'</td>'+
+        '<td style="font-size:12px;color:var(--muted)">'+esc(e.notes||'-')+'</td>'+
         '<td style="white-space:nowrap">'+
           '<button class="btn btn-g btn-sm" style="margin-right:5px" data-idx="'+idx+'" data-logid="'+e.logId+'" onclick="approveFromIdx(this.dataset.idx, this)">Approve</button>'+
           '<button class="btn btn-r btn-sm" data-idx="'+idx+'" data-logid="'+e.logId+'" onclick="rejectFromIdx(this.dataset.idx)">Reject</button>'+
@@ -1268,7 +1357,7 @@ function rejectFromIdx(idx){
 function openRejectModal(logId, name, type, days) { pendingRejectId=logId; document.getElementById('rejectConfirmMsg').textContent='Rejecting '+name+' - '+type+' Leave ('+days+' days). The '+days+' day(s) will be automatically restored to their balance.'; document.getElementById('rejectByInp').value=getApproverName(); document.getElementById('rejectReasonInp').value=''; clearAlert('rejectModalAlert'); document.getElementById('rejectConfirmBtn').disabled=false; document.getElementById('rejectConfirmBtn').innerHTML='Confirm Rejection'; document.getElementById('rejectModal').style.display='flex'; }
 function closeRejectModal() { document.getElementById('rejectModal').style.display='none'; pendingRejectId=''; }
 async function executeReject() { var by=document.getElementById('rejectByInp').value.trim(),rsn=document.getElementById('rejectReasonInp').value.trim(); if(!by||!rsn){showAlert('rejectModalAlert','e','Please enter your name and a reason.');return;} var btn=document.getElementById('rejectConfirmBtn'); btn.innerHTML='<span class="spin"></span> Processing...'; btn.disabled=true; var r=await api({action:'rejectLeave',logId:pendingRejectId,rejectedBy:by,reason:rsn}); btn.innerHTML='Confirm Rejection'; if(r.success){closeRejectModal();showAlert('pendingAlert','s','&#x2713; '+r.message);loadPending();loadApprovalHistory();}else{showAlert('rejectModalAlert','e','&#x2717; '+r.message);btn.disabled=false;} }
-async function loadApprovalHistory() { var wrap=document.getElementById('apHistTable'),status=document.getElementById('apHistStatus').value,dept=document.getElementById('apHistDept').value,type=document.getElementById('apHistType').value; wrap.innerHTML='<div class="empty"><div class="empty-ic">&#x23F3;</div>Loading...</div>'; var r=await api({action:'getAllLeaveLog',status:status,dept:dept,type:type}); if(!r.success){wrap.innerHTML='<div class="empty">'+r.message+'</div>';return;} if(!r.entries.length){wrap.innerHTML='<div class="empty"><div class="empty-ic">&#x1F4CB;</div>No records found.</div>';return;} var tc={Annual:'annual',Casual:'casual',Sick:'sick',Special:'special',Monthly:'monthly'},sc={Pending:'pending',Approved:'approved',Rejected:'rejected'}; wrap.innerHTML='<div class="tbl-wrap"><table><thead><tr><th>Log ID</th><th>Date</th><th>Employee</th><th>Dept</th><th>Type</th><th>Days</th><th>Start</th><th>End</th><th>Submitted By</th><th>Status</th><th>Notes</th></tr></thead><tbody>'+r.entries.map(function(e){return '<tr><td><code style="font-size:11px">'+e.logId+'</code></td><td style="font-size:12px;color:var(--muted)">'+e.timestamp+'</td><td><strong>'+e.employeeName+'</strong></td><td style="font-size:12px">'+e.department+'</td><td><span class="bdg bdg-'+(tc[e.leaveType]||'annual')+'">'+e.leaveType+'</span></td><td>'+e.days.toFixed(1)+'</td><td style="font-size:12px">'+e.startDate+'</td><td style="font-size:12px">'+e.endDate+'</td><td style="font-size:12px">'+e.submittedBy+'</td><td><span class="bdg bdg-'+(sc[e.status]||'pending')+'">'+e.status+'</span></td><td style="font-size:12px;color:var(--muted)">'+(e.notes||'-')+'</td></tr>';}).join('')+'</tbody></table></div>'; }
+async function loadApprovalHistory() { var wrap=document.getElementById('apHistTable'),status=document.getElementById('apHistStatus').value,dept=document.getElementById('apHistDept').value,type=document.getElementById('apHistType').value; wrap.innerHTML='<div class="empty"><div class="empty-ic">&#x23F3;</div>Loading...</div>'; var r=await api({action:'getAllLeaveLog',status:status,dept:dept,type:type}); if(!r.success){wrap.innerHTML='<div class="empty">'+r.message+'</div>';return;} if(!r.entries.length){wrap.innerHTML='<div class="empty"><div class="empty-ic">&#x1F4CB;</div>No records found.</div>';return;} var tc={Annual:'annual',Casual:'casual',Sick:'sick',Special:'special',Monthly:'monthly'},sc={Pending:'pending',Approved:'approved',Rejected:'rejected'}; wrap.innerHTML='<div class="tbl-wrap"><table><thead><tr><th>Log ID</th><th>Date</th><th>Employee</th><th>Dept</th><th>Type</th><th>Days</th><th>Start</th><th>End</th><th>Submitted By</th><th>Status</th><th>Notes</th></tr></thead><tbody>'+r.entries.map(function(e){return '<tr><td><code style="font-size:11px">'+e.logId+'</code></td><td style="font-size:12px;color:var(--muted)">'+e.timestamp+'</td><td><strong>'+e.employeeName+'</strong></td><td style="font-size:12px">'+e.department+'</td><td><span class="bdg bdg-'+(tc[e.leaveType]||'annual')+'">'+e.leaveType+'</span></td><td>'+e.days.toFixed(1)+'</td><td style="font-size:12px">'+esc(e.startDate)+'</td><td style="font-size:12px">'+esc(e.endDate)+'</td><td style="font-size:12px">'+esc(e.submittedBy)+'</td><td><span class="bdg bdg-'+(sc[e.status]||'pending')+'">'+e.status+'</span></td><td style="font-size:12px;color:var(--muted)">'+esc(e.notes||'-')+'</td></tr>';}).join('')+'</tbody></table></div>'; }
 function populateApHistDepts() { var sel=document.getElementById('apHistDept'),cur=sel.value,depts=[]; employees.forEach(function(e){if(depts.indexOf(e.department)===-1)depts.push(e.department);}); depts.sort(); sel.innerHTML='<option value="">All Departments</option>'+depts.map(function(d){return '<option value="'+d+'">'+d+'</option>';}).join(''); sel.value=cur; }
 function goUploadStep(n) { [1,2,3].forEach(function(i){document.getElementById('upanel-'+i).style.display=i===n?'block':'none';var s=document.getElementById('ustep'+i);s.classList.toggle('active',i===n);s.classList.toggle('done',i<n);}); if(n===3)buildUploadSummary(); }
 function switchUploadMethod(method,btn) { document.querySelectorAll('#tab-upload .cfg-btn').forEach(function(b){b.classList.remove('active');}); btn.classList.add('active'); document.getElementById('method-file').style.display=method==='file'?'block':'none'; document.getElementById('method-paste').style.display=method==='paste'?'block':'none'; }
