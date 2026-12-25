@@ -270,6 +270,7 @@ tr.row-d td{background:var(--amber-bg)}
       <div class="hdr-title">Leave Tracker</div>
       <div class="hdr-sub">Malam Jabba Ski Resort</div>
     </div>
+    <button id="signOutBtn" class="btn btn-o btn-sm" style="display:none;margin-left:auto;color:#fff;border-color:rgba(255,255,255,.5)" onclick="lockPortal()">Sign out</button>
   </div>
   <nav class="hdr-nav" id="mainNav">
     <button class="nav-btn active" data-tab="submit">Submit Leave</button>
@@ -390,12 +391,13 @@ tr.row-d td{background:var(--amber-bg)}
   <div id="adjPinScreen" class="card">
     <div class="pin-screen">
       <div class="pin-ic">&#x1F512;</div>
-      <div class="pin-title">Admin Access Required</div>
-      <div class="pin-sub">Enter your PIN to access Adjust Balances</div>
+      <div class="pin-title">HR Access Required</div>
+      <div class="pin-sub">Enter the HR PIN to adjust balances</div>
       <div class="pin-row">
         <input type="password" id="adjPinInp" class="pin-inp" maxlength="12" placeholder="....">
         <button class="btn btn-g" onclick="checkAdjPin()">Unlock</button>
       </div>
+      <label style="display:flex;align-items:center;gap:7px;justify-content:center;font-size:13px;color:var(--muted);cursor:pointer"><input type="checkbox" class="shared-chk"> This is a shared computer</label>
       <div class="pin-err" id="adjPinErr">Incorrect PIN. Please try again.</div>
     </div>
   </div>
@@ -436,12 +438,13 @@ tr.row-d td{background:var(--amber-bg)}
   <div id="adminPinScreen" class="card">
     <div class="pin-screen">
       <div class="pin-ic">&#x1F510;</div>
-      <div class="pin-title">Admin Access Required</div>
-      <div class="pin-sub">Enter your PIN to access Edit &amp; Void</div>
+      <div class="pin-title">HR Access Required</div>
+      <div class="pin-sub">Enter the HR PIN to edit or void leave</div>
       <div class="pin-row">
         <input type="password" id="adminPinInp" class="pin-inp" maxlength="12" placeholder="....">
         <button class="btn btn-g" onclick="checkAdminPin()">Unlock</button>
       </div>
+      <label style="display:flex;align-items:center;gap:7px;justify-content:center;font-size:13px;color:var(--muted);cursor:pointer"><input type="checkbox" class="shared-chk"> This is a shared computer</label>
       <div class="pin-err" id="adminPinErr">Incorrect PIN. Please try again.</div>
     </div>
   </div>
@@ -506,17 +509,17 @@ tr.row-d td{background:var(--amber-bg)}
     <div class="pin-screen">
       <div class="pin-ic">&#x2705;</div>
       <div class="pin-title">Approvals Access</div>
-      <div class="pin-sub">Enter your PIN to view and action leave requests</div>
+      <div class="pin-sub">Enter the heads PIN to see and approve leave requests</div>
       <div class="pin-row">
         <input type="password" id="approvPinInp" class="pin-inp" maxlength="12" placeholder="....">
         <button class="btn btn-g" onclick="checkApprovPin()">Unlock</button>
       </div>
-      <label style="display:flex;align-items:center;gap:7px;justify-content:center;margin-top:12px;font-size:13px;color:var(--muted);cursor:pointer"><input type="checkbox" id="approvRememberChk"> Keep unlocked on this device</label>
+      <label style="display:flex;align-items:center;gap:7px;justify-content:center;font-size:13px;color:var(--muted);cursor:pointer"><input type="checkbox" class="shared-chk"> This is a shared computer</label>
       <div class="pin-err" id="approvPinErr">Incorrect PIN. Please try again.</div>
     </div>
   </div>
   <div id="approvContent" style="display:none">
-    <div class="lock-bar" style="flex-wrap:wrap">&#x1F513; Approvals unlocked - Reject restores balance automatically<span id="approvRememberTag" style="display:none;font-size:12px">(kept unlocked on this device)</span><span style="margin-left:auto;display:flex;align-items:center;gap:7px">Approving as <input type="text" id="approverNameInp" style="width:170px;padding:5px 8px;border:1px solid #fde68a;border-radius:6px;font-size:13px" onchange="saveApproverName()"></span><button class="btn btn-o btn-sm" onclick="lockApprov()">Lock</button></div>
+    <div class="lock-bar" style="flex-wrap:wrap">&#x1F513; Approvals unlocked - Reject restores balance automatically<span style="margin-left:auto;display:flex;align-items:center;gap:7px">Approving as <input type="text" id="approverNameInp" placeholder="Type your name" style="width:170px;padding:5px 8px;border:1px solid #fde68a;border-radius:6px;font-size:13px" onchange="saveApproverName()"></span><button class="btn btn-o btn-sm" onclick="lockApprov()">Lock</button></div>
     <div class="card accent-l">
       <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px">
         <div class="card-title">&#x23F3; Pending Requests</div>
@@ -563,12 +566,13 @@ tr.row-d td{background:var(--amber-bg)}
   <div id="uploadPinScreen" class="card">
     <div class="pin-screen">
       <div class="pin-ic">&#x1F4E4;</div>
-      <div class="pin-title">Admin Access Required</div>
-      <div class="pin-sub">Enter your PIN to upload new staff</div>
+      <div class="pin-title">HR Access Required</div>
+      <div class="pin-sub">Enter the HR PIN to upload new staff</div>
       <div class="pin-row">
         <input type="password" id="uploadPinInp" class="pin-inp" maxlength="12" placeholder="....">
         <button class="btn btn-g" onclick="checkUploadPin()">Unlock</button>
       </div>
+      <label style="display:flex;align-items:center;gap:7px;justify-content:center;font-size:13px;color:var(--muted);cursor:pointer"><input type="checkbox" class="shared-chk"> This is a shared computer</label>
       <div class="pin-err" id="uploadPinErr">Incorrect PIN. Please try again.</div>
     </div>
   </div>
@@ -663,11 +667,12 @@ tr.row-d td{background:var(--amber-bg)}
     <div class="pin-screen">
       <div class="pin-ic">&#x2699;&#xFE0F;</div>
       <div class="pin-title">Configuration Access</div>
-      <div class="pin-sub">Enter your PIN to manage system configuration</div>
+      <div class="pin-sub">Enter the HR PIN to change the settings</div>
       <div class="pin-row">
         <input type="password" id="cfgPinInp" class="pin-inp" maxlength="12" placeholder="....">
         <button class="btn btn-g" onclick="checkCfgPin()">Unlock</button>
       </div>
+      <label style="display:flex;align-items:center;gap:7px;justify-content:center;font-size:13px;color:var(--muted);cursor:pointer"><input type="checkbox" class="shared-chk"> This is a shared computer</label>
       <div class="pin-err" id="cfgPinErr">Incorrect PIN. Please try again.</div>
     </div>
   </div>
@@ -851,6 +856,7 @@ const LK = {
     if (p.length === 3 && Number(p[1]) > Date.now()) this.tier = p[0]; else this.clear();
   },
   save(r, remember) {
+    this.clear(); // an older sign-in must not come back after this one
     this.token = r.token; this.tier = r.tier;
     try { (remember ? localStorage : sessionStorage).setItem(this.key, r.token); } catch (e) {}
   },
@@ -893,6 +899,7 @@ const LK = {
         '<div style="font-size:18px;font-weight:700;color:#1e293b">MJSR Leave Tracker</div>' +
         '<div id="lkMsg" style="font-size:14px;color:#64748b;margin:8px 0 18px"></div>' +
         '<input id="lkPin" type="password" inputmode="numeric" maxlength="12" autocomplete="off" aria-label="PIN" style="width:100%;box-sizing:border-box;padding:12px;font-size:20px;letter-spacing:4px;text-align:center;border:1px solid #cbd5e1;border-radius:8px;color:#1e293b;background:#fff">' +
+        '<label style="display:flex;align-items:center;gap:7px;justify-content:center;margin-top:12px;font-size:13px;color:#64748b;cursor:pointer"><input type="checkbox" id="lkShared"> This is a shared computer</label>' +
         '<div id="lkErr" role="alert" style="color:#dc2626;font-size:13px;min-height:18px;margin:8px 0"></div>' +
         '<button id="lkGo" type="submit" style="width:100%;padding:12px;border:0;border-radius:8px;background:#0f766e;color:#fff;font-size:15px;font-weight:600;cursor:pointer">Unlock</button>' +
         (cancel ? '<button id="lkNo" type="button" style="width:100%;padding:10px;margin-top:8px;border:0;background:none;color:#64748b;font-size:14px;cursor:pointer">Cancel</button>' : '') +
@@ -906,8 +913,8 @@ const LK = {
         ev.preventDefault();
         if (!$('lkPin').value.trim() || $('lkGo').disabled) return;
         $('lkGo').disabled = true; $('lkGo').textContent = 'Checking...'; $('lkErr').textContent = '';
-        const r = await this.unlock($('lkPin').value.trim(), false);
-        if (r.token) return end(true);
+        const r = await this.unlock($('lkPin').value.trim(), !$('lkShared').checked);
+        if (r.token) { showSignedIn(); return end(true); }
         $('lkGo').disabled = false; $('lkGo').textContent = 'Unlock';
         $('lkErr').textContent = r.message; $('lkPin').value = ''; $('lkPin').focus();
       };
@@ -1016,7 +1023,7 @@ document.addEventListener('DOMContentLoaded', function() {
   document.getElementById('adjPinInp').addEventListener('keydown',    function(e) { if (e.key === 'Enter') checkAdjPin(); });
   document.getElementById('adminPinInp').addEventListener('keydown',  function(e) { if (e.key === 'Enter') checkAdminPin(); });
   document.getElementById('approvPinInp').addEventListener('keydown', function(e) { if (e.key === 'Enter') checkApprovPin(); });
-  if (lsGet(APPROV_KEY) === '1' && LK.tier === 'M') openApprovContent();
+  showSignedIn();
   document.getElementById('uploadPinInp').addEventListener('keydown', function(e) { if (e.key === 'Enter') checkUploadPin(); });
   document.getElementById('cfgPinInp').addEventListener('keydown',    function(e) { if (e.key === 'Enter') checkCfgPin(); });
   loadEmployees();
@@ -1031,10 +1038,10 @@ function navTo(tab, btn) {
   document.getElementById('tab-' + tab).classList.add('active');
   if (btn) btn.classList.add('active');
   if (tab === 'dashboard') loadDashboard();
+  if (LK.tier && tab === 'approvals' && document.getElementById('approvContent').style.display === 'none') checkApprovPin();
   if (LK.tier === 'M') {
     if (tab === 'adjust'    && document.getElementById('adjContent').style.display    === 'none') checkAdjPin();
     if (tab === 'admin'     && !adminOpen) checkAdminPin();
-    if (tab === 'approvals' && document.getElementById('approvContent').style.display === 'none') checkApprovPin();
     if (tab === 'upload'    && document.getElementById('uploadContent').style.display === 'none') checkUploadPin();
     if (tab === 'config'    && !cfgOpen) checkCfgPin();
   }
@@ -1063,39 +1070,47 @@ function showAlert(id, type, msg) {
 function esc(v) { var d = document.createElement('div'); d.textContent = v == null ? '' : String(v); return d.innerHTML.replace(/"/g, '&quot;'); }
 function clearAlert(id) { document.getElementById(id).innerHTML = ''; }
 
-// The script checks the PIN. One manager PIN opens every locked tab until it is locked again.
+// The script checks the PIN. The heads PIN (S) opens Approvals, History, Dashboard and Calendar.
+// The HR PIN (M) opens everything.
+function mayOpen(inputId) { return LK.tier === 'M' || (LK.tier === 'S' && inputId === 'approvPinInp'); }
 async function pinCheck(inputId, errId, onSuccess) {
-  if (LK.tier === 'M') { onSuccess(); return; }
+  if (mayOpen(inputId)) { onSuccess(); return; }
   var inp = document.getElementById(inputId), err = document.getElementById(errId), pin = inp.value.trim();
   if (!pin || inp.disabled) return;
   inp.disabled = true;
-  var r = await LK.unlock(pin, inputId === 'approvPinInp' && document.getElementById('approvRememberChk').checked);
+  var r = await LK.unlock(pin, !inp.closest('.pin-screen').querySelector('.shared-chk').checked);
   inp.disabled = false; inp.value = '';
-  if (r.tier === 'M') { onSuccess(); return; }
-  err.textContent = r.token ? 'This needs the manager PIN.' : r.message;
+  showSignedIn();
+  if (mayOpen(inputId)) { onSuccess(); return; }
+  err.textContent = r.token ? 'This needs the HR PIN.' : r.message;
   err.style.display = 'block'; inp.focus();
   setTimeout(function() { err.style.display = 'none'; }, 5000);
 }
-function lockPortal() { LK.clear(); lsDel(APPROV_KEY); location.reload(); }
+function lockPortal() { LK.clear(); location.reload(); }
+function showSignedIn() {
+  document.getElementById('signOutBtn').style.display = LK.tier ? 'inline-flex' : 'none';
+  // Heads do not see the HR tabs. HR signs out first, then uses the HR PIN.
+  document.querySelectorAll('#mainNav .nav-btn').forEach(function(b) {
+    b.style.display = LK.tier === 'S' && ['adjust', 'admin', 'upload', 'config'].indexOf(b.dataset.tab) !== -1 ? 'none' : '';
+  });
+}
 
 function checkAdjPin() { pinCheck('adjPinInp', 'adjPinErr', function() { document.getElementById('adjPinScreen').style.display = 'none'; document.getElementById('adjContent').style.display = 'block'; fillSelects(); }); }
 function lockAdj() { lockPortal(); }
 function checkAdminPin() { pinCheck('adminPinInp', 'adminPinErr', function() { adminOpen = true; document.getElementById('adminPinScreen').style.display = 'none'; document.getElementById('adminContent').style.display = 'block'; document.getElementById('adminNavBtn').classList.add('unlocked'); loadAdminLog(); }); }
 function lockAdmin() { lockPortal(); }
-var APPROV_KEY = 'mjsr_leave_approv_unlocked', APPROVER_KEY = 'mjsr_leave_approver_name';
+var APPROVER_KEY = 'mjsr_leave_approver_name';
 function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
 function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
-function lsDel(k) { try { localStorage.removeItem(k); } catch (e) {} }
-function getApproverName() { var el = document.getElementById('approverNameInp'); var v = el ? el.value.trim() : ''; return v || lsGet(APPROVER_KEY) || 'Martin Schultz'; }
+function getApproverName() { var el = document.getElementById('approverNameInp'); var v = el ? el.value.trim() : ''; return v || lsGet(APPROVER_KEY) || ''; }
 function saveApproverName() { var v = document.getElementById('approverNameInp').value.trim(); if (v) lsSet(APPROVER_KEY, v); else document.getElementById('approverNameInp').value = getApproverName(); }
 function openApprovContent() {
   document.getElementById('approvPinScreen').style.display = 'none';
   document.getElementById('approvContent').style.display = 'block';
-  document.getElementById('approverNameInp').value = lsGet(APPROVER_KEY) || 'Martin Schultz';
-  document.getElementById('approvRememberTag').style.display = lsGet(APPROV_KEY) === '1' ? 'inline' : 'none';
+  document.getElementById('approverNameInp').value = lsGet(APPROVER_KEY) || '';
   loadPending(); loadApprovalHistory(); populateApHistDepts();
 }
-function checkApprovPin() { pinCheck('approvPinInp', 'approvPinErr', function() { if (document.getElementById('approvRememberChk').checked) lsSet(APPROV_KEY, '1'); openApprovContent(); }); }
+function checkApprovPin() { pinCheck('approvPinInp', 'approvPinErr', openApprovContent); }
 function lockApprov() { lockPortal(); }
 function checkUploadPin() { pinCheck('uploadPinInp', 'uploadPinErr', function() { document.getElementById('uploadPinScreen').style.display = 'none'; document.getElementById('uploadContent').style.display = 'block'; }); }
 function lockUpload() { lockPortal(); }
