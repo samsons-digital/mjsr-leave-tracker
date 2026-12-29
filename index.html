@@ -310,7 +310,7 @@ tr.row-d td{background:var(--amber-bg)}
     </div>
     <div class="card" style="margin-top:0">
       <div class="card-title">Leave Request Details</div>
-      <div class="card-sub">All fields required. Submit is blocked if balance is insufficient.</div>
+      <div class="card-sub">All fields required. The request is sent only if there are enough days.</div>
       <div class="grid2">
         <div class="fg">
           <label>Leave Type</label>
@@ -1146,9 +1146,19 @@ async function onEmployeeSelect() {
   document.getElementById('empStrip').innerHTML = '<div class="emp-strip"><div class="emp-av">' + curEmp.name.charAt(0) + '</div><div><div class="emp-name">' + curEmp.name + '</div><div class="emp-meta">' + curEmp.designation + ' &middot; ' + curEmp.department + '</div></div><div style="margin-left:auto;font-size:11px;color:var(--muted)">' + curEmp.id + '</div></div>';
   document.getElementById('empDetailSection').style.display = 'block';
   document.getElementById('balDisplay').innerHTML = '<div style="grid-column:1/-1;text-align:center;padding:16px;color:var(--muted)">Loading...</div>';
-  var r = await api({ action: 'getBalance', employeeId: curEmp.id });
+  curBal = null; balPrivate = !LK.tier; clearAlert('submitAlert');
+  if (balPrivate) { showBalPrivate(); return; }
+  var who = curEmp.id, r = await api({ action: 'getBalance', employeeId: who });
+  if (!curEmp || curEmp.id !== who) return; // another name was chosen meanwhile
+  if (r.private) { balPrivate = true; showBalPrivate(); return; }
   if (!r.success) { showAlert('submitAlert', 'e', r.message); return; }
   curBal = r.balance; renderBal(curBal); updateSubmitBtn();
+}
+// Without the heads or HR PIN nobody sees a balance. The script checks the days when the request is sent.
+var balPrivate = false;
+function showBalPrivate() {
+  document.getElementById('balDisplay').innerHTML = '<div style="grid-column:1/-1;padding:10px 0;color:var(--muted)">Balances are private. To know your days, ask Administration (Abid or Ashfaq).</div>';
+  document.getElementById('balWarnings').innerHTML = ''; document.getElementById('balPreview').style.display = 'none'; updateSubmitBtn();
 }
 function renderBal(b) {
   var types = ['Annual','Casual','Sick','Special','Monthly'], cls = ['annual','casual','sick','special','monthly'], lbls = ['Annual Leave','Casual Leave','Sick Leave','Special Occasion','Monthly Leave'];
@@ -1162,7 +1172,7 @@ function renderBal(b) {
 }
 function onLeaveTypeChange() { onDaysChange(); updateSubmitBtn(); }
 function onDaysChange() {
-  if (!curBal) return;
+  if (!curBal) { updateSubmitBtn(); return; }
   var type = document.getElementById('leaveType').value, days = parseFloat(document.getElementById('leaveDays').value), el = document.getElementById('balPreview');
   if (!type || isNaN(days) || days <= 0) { el.style.display = 'none'; return; }
   var bal = parseFloat(curBal[type] || 0);
@@ -1171,7 +1181,8 @@ function onDaysChange() {
 }
 function updateSubmitBtn() {
   var btn = document.getElementById('submitBtn'), type = document.getElementById('leaveType').value, days = parseFloat(document.getElementById('leaveDays').value);
-  if (!curEmp || !curBal || !type || isNaN(days) || days <= 0) { btn.disabled = true; return; }
+  if (!curEmp || (!curBal && !balPrivate) || !type || isNaN(days) || days <= 0) { btn.disabled = true; return; }
+  if (!curBal) { btn.disabled = false; return; }
   btn.disabled = (parseFloat(curBal[type] || 0) <= 0 || days > parseFloat(curBal[type] || 0));
 }
 async function submitLeave() {
@@ -1182,8 +1193,8 @@ async function submitLeave() {
   var r = await api({ action:'submitLeave', employeeId:curEmp.id, leaveType:type, days:days, startDate:s, endDate:e, submittedBy:by, notes:note });
   btn.innerHTML = 'Submit for Approval';
   if (r.success) {
-    showAlert('submitAlert','s','&#x2713; ' + r.message + ' | Log: ' + r.logId + ' | Balance: ' + r.balanceBefore.toFixed(2) + ' -> ' + r.balanceAfter.toFixed(2));
-    curBal[type] = r.balanceAfter; renderBal(curBal);
+    showAlert('submitAlert','s','&#x2713; ' + r.message + ' | Log: ' + r.logId + (curBal && r.balanceAfter != null ? ' | Balance: ' + r.balanceBefore.toFixed(2) + ' -> ' + r.balanceAfter.toFixed(2) : ''));
+    if (curBal && r.balanceAfter != null) { curBal[type] = r.balanceAfter; renderBal(curBal); }
     document.getElementById('leaveDays').value = ''; document.getElementById('leaveType').value = '';
     document.getElementById('balPreview').style.display = 'none'; updateSubmitBtn();
   } else { showAlert('submitAlert','e','&#x2717; ' + r.message); btn.disabled = false; }
