@@ -225,6 +225,17 @@ tr.row-d td{background:var(--amber-bg)}
   .bal-grid{grid-template-columns:repeat(2,1fr)}
   .stats{grid-template-columns:repeat(2,1fr)}
   .card{padding:18px}
+  #pendingTable thead{display:none}
+  #pendingTable table,#pendingTable tbody,#pendingTable tr{display:block}
+  #pendingTable tr{padding:12px 0;border-bottom:1px solid var(--border)}
+  #pendingTable td{display:inline-block;padding:2px 10px 2px 0;border:0;font-size:14px!important}
+  #pendingTable td:nth-child(-n+2){display:none}
+  #pendingTable td:nth-child(3),#pendingTable td:nth-child(4),#pendingTable td:nth-child(9),#pendingTable td:nth-child(10),#pendingTable td:last-child{display:block}
+  #pendingTable td:nth-child(6)::after{content:' days'}
+  #pendingTable td:nth-child(8)::before{content:'to '}
+  #pendingTable td:nth-child(9)::before{content:'Sent by: '}
+  #pendingTable td:nth-child(10)::before{content:'Notes: '}
+  #pendingTable td:last-child .btn{padding:11px 24px;margin-top:6px}
 }
 .cal-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch}
 .cal-full-bleed{margin:0 calc(-50vw + 50%);padding:0 20px;width:100vw;box-sizing:border-box}
@@ -509,17 +520,21 @@ tr.row-d td{background:var(--amber-bg)}
     <div class="pin-screen">
       <div class="pin-ic">&#x2705;</div>
       <div class="pin-title">Approvals Access</div>
-      <div class="pin-sub">Enter the heads PIN to see and approve leave requests</div>
+      <div class="pin-sub">Approve the leave of your own staff. Use your own staff PIN, the same as in the other portals.</div>
+      <button class="btn btn-g" id="ownBtn" style="margin:4px auto 16px" onclick="openOwn()">Sign in with my own staff PIN</button>
+      <div class="pin-err" id="ownErr" role="alert"></div>
+      <details style="font-size:13px;color:var(--muted)"><summary style="cursor:pointer;padding:8px">HR only: use the HR PIN</summary>
       <div class="pin-row">
         <input type="password" id="approvPinInp" class="pin-inp" maxlength="12" placeholder="....">
         <button class="btn btn-g" onclick="checkApprovPin()">Unlock</button>
       </div>
       <label style="display:flex;align-items:center;gap:7px;justify-content:center;font-size:13px;color:var(--muted);cursor:pointer"><input type="checkbox" class="shared-chk"> This is a shared computer</label>
       <div class="pin-err" id="approvPinErr">Incorrect PIN. Please try again.</div>
+      </details>
     </div>
   </div>
   <div id="approvContent" style="display:none">
-    <div class="lock-bar" style="flex-wrap:wrap">&#x1F513; Approvals unlocked - Reject restores balance automatically<span style="margin-left:auto;display:flex;align-items:center;gap:7px">Approving as <input type="text" id="approverNameInp" placeholder="Type your name" style="width:170px;padding:5px 8px;border:1px solid #fde68a;border-radius:6px;font-size:13px" onchange="saveApproverName()"></span><button class="btn btn-o btn-sm" onclick="lockApprov()">Lock</button></div>
+    <div class="lock-bar" style="flex-wrap:wrap"><span id="apprBarTxt">&#x1F513; Approvals unlocked - Reject restores balance automatically</span><span style="margin-left:auto;display:flex;align-items:center;gap:7px">Approving as <input type="text" id="approverNameInp" placeholder="Type your name" style="width:170px;padding:5px 8px;border:1px solid #fde68a;border-radius:6px;font-size:13px" onchange="saveApproverName()"></span><button class="btn btn-o btn-sm" id="apprLockBtn" onclick="lockApprov()">Lock</button></div>
     <div class="card accent-l">
       <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px">
         <div class="card-title">&#x23F3; Pending Requests</div>
@@ -843,17 +858,20 @@ tr.row-d td{background:var(--amber-bg)}
   </div>
 </div>
 
+<script src="/mjsr-staff-login/signin.js"></script>
 <script>
 'use strict';
 var SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbybU2ee__bYCfvONE0BxcH0q2_bNeInCyyGG-eD00xGUauPCf8pXAiUdoCB8pErwFKH/exec';
 // ============== PORTAL LOCK ==============
 // The PIN is checked by the script, never in this page.
 const LK = {
+  own: '', // name of a head who is signed in with the own staff PIN
   key: 'mjsr_leave_lock', url: '', canCancel: true, token: '', tier: '', waiting: null,
   load() {
     try { this.token = sessionStorage.getItem(this.key) || localStorage.getItem(this.key) || ''; } catch (e) {}
     const p = this.token.split('.');
     if (p.length === 3 && Number(p[1]) > Date.now()) this.tier = p[0]; else this.clear();
+    if (this.tier === 'S') this.clear(); // the shared heads PIN ended 31 Dec 2026
   },
   save(r, remember) {
     this.clear(); // an older sign-in must not come back after this one
@@ -865,6 +883,7 @@ const LK = {
     try { sessionStorage.removeItem(this.key); localStorage.removeItem(this.key); } catch (e) {}
   },
   async post(body) {
+    if (this.own && !this.token && body.action !== 'unlock') return Staff.post(this.url, body);
     const res = await fetch(this.url, {
       method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
       body: JSON.stringify(Object.assign({}, body, { token: this.token }))
@@ -897,18 +916,20 @@ const LK = {
       box.style.cssText = 'position:fixed;inset:0;z-index:99999;display:flex;align-items:center;justify-content:center;padding:20px;background:rgba(15,23,42,.92);font-family:inherit';
       box.innerHTML = '<form style="background:#fff;border-radius:14px;padding:28px;width:100%;max-width:320px;text-align:center;box-sizing:border-box">' +
         '<div style="font-size:18px;font-weight:700;color:#1e293b">MJSR Leave Tracker</div>' +
-        '<div id="lkMsg" style="font-size:14px;color:#64748b;margin:8px 0 18px"></div>' +
+        '<button id="lkOwn" type="button" style="width:100%;padding:12px;margin:16px 0 0;border:0;border-radius:8px;background:#0f766e;color:#fff;font-size:15px;font-weight:600;cursor:pointer">Sign in with my own staff PIN</button>' +
+        '<div id="lkMsg" style="font-size:14px;color:#64748b;margin:20px 0 8px"></div>' +
         '<input id="lkPin" type="password" inputmode="numeric" maxlength="12" autocomplete="off" aria-label="PIN" style="width:100%;box-sizing:border-box;padding:12px;font-size:20px;letter-spacing:4px;text-align:center;border:1px solid #cbd5e1;border-radius:8px;color:#1e293b;background:#fff">' +
         '<label style="display:flex;align-items:center;gap:7px;justify-content:center;margin-top:12px;font-size:13px;color:#64748b;cursor:pointer"><input type="checkbox" id="lkShared"> This is a shared computer</label>' +
         '<div id="lkErr" role="alert" style="color:#dc2626;font-size:13px;min-height:18px;margin:8px 0"></div>' +
-        '<button id="lkGo" type="submit" style="width:100%;padding:12px;border:0;border-radius:8px;background:#0f766e;color:#fff;font-size:15px;font-weight:600;cursor:pointer">Unlock</button>' +
+        '<button id="lkGo" type="submit" style="width:100%;padding:12px;border:0;border-radius:8px;background:#475569;color:#fff;font-size:15px;font-weight:600;cursor:pointer">Unlock</button>' +
         (cancel ? '<button id="lkNo" type="button" style="width:100%;padding:10px;margin-top:8px;border:0;background:none;color:#64748b;font-size:14px;cursor:pointer">Cancel</button>' : '') +
         '</form>';
       document.body.appendChild(box);
       const $ = id => box.querySelector('#' + id);
-      $('lkMsg').textContent = message || 'Please enter the PIN.';
+      $('lkMsg').textContent = 'HR only: the HR PIN';
       const end = ok => { box.remove(); this.waiting = null; done(ok); };
       if (cancel) $('lkNo').onclick = () => end(false);
+      $('lkOwn').onclick = async () => { box.style.display = 'none'; const ok = await ownSignIn(); if (!ok) alertNoStaff(); end(ok); };
       box.querySelector('form').onsubmit = async ev => {
         ev.preventDefault();
         if (!$('lkPin').value.trim() || $('lkGo').disabled) return;
@@ -918,7 +939,7 @@ const LK = {
         $('lkGo').disabled = false; $('lkGo').textContent = 'Unlock';
         $('lkErr').textContent = r.message; $('lkPin').value = ''; $('lkPin').focus();
       };
-      $('lkPin').focus();
+      $('lkOwn').focus();
     });
     return this.waiting;
   }
@@ -1026,7 +1047,10 @@ document.addEventListener('DOMContentLoaded', function() {
   showSignedIn();
   document.getElementById('uploadPinInp').addEventListener('keydown', function(e) { if (e.key === 'Enter') checkUploadPin(); });
   document.getElementById('cfgPinInp').addEventListener('keydown',    function(e) { if (e.key === 'Enter') checkCfgPin(); });
-  loadEmployees();
+  loadEmployees().then(function() {
+    // Already signed in on this device: no PIN again. Others see the open form as always.
+    if (Staff.key() && !LK.token) return ownSignIn(true);
+  }).then(function() { if (location.hash === '#approvals') navTo('approvals', document.getElementById('approvalsNavBtn')); });
   var t = new Date().toISOString().split('T')[0];
   document.getElementById('startDate').value = t;
   document.getElementById('endDate').value   = t;
@@ -1048,7 +1072,7 @@ function navTo(tab, btn) {
   if (['history','adjust','admin','approvals','upload','config'].indexOf(tab) !== -1) fillSelects();
   if (tab === 'adjust'    && document.getElementById('adjContent').style.display    === 'none') setTimeout(function() { document.getElementById('adjPinInp').focus(); }, 80);
   if (tab === 'admin'     && !adminOpen)  setTimeout(function() { document.getElementById('adminPinInp').focus(); }, 80);
-  if (tab === 'approvals' && document.getElementById('approvContent').style.display === 'none') setTimeout(function() { document.getElementById('approvPinInp').focus(); }, 80);
+  if (tab === 'approvals' && document.getElementById('approvContent').style.display === 'none') setTimeout(function() { document.getElementById('ownBtn').focus(); }, 80);
   if (tab === 'upload'    && document.getElementById('uploadContent').style.display === 'none') setTimeout(function() { document.getElementById('uploadPinInp').focus(); }, 80);
   if (tab === 'config'    && cfgOpen)  loadAllCfg();
   if (tab === 'calendar' && !calData) { loadCalendar(); scheduleCalMidnightRefresh(); }
@@ -1070,7 +1094,7 @@ function showAlert(id, type, msg) {
 function esc(v) { var d = document.createElement('div'); d.textContent = v == null ? '' : String(v); return d.innerHTML.replace(/"/g, '&quot;'); }
 function clearAlert(id) { document.getElementById(id).innerHTML = ''; }
 
-// The script checks the PIN. The heads PIN (S) opens Approvals, History, Dashboard and Calendar.
+// Heads sign in with their own staff PIN (S): Approvals, History, Dashboard and Calendar, only for their own staff.
 // The HR PIN (M) opens everything.
 function mayOpen(inputId) { return LK.tier === 'M' || (LK.tier === 'S' && inputId === 'approvPinInp'); }
 async function pinCheck(inputId, errId, onSuccess) {
@@ -1086,9 +1110,38 @@ async function pinCheck(inputId, errId, onSuccess) {
   err.style.display = 'block'; inp.focus();
   setTimeout(function() { err.style.display = 'none'; }, 5000);
 }
-function lockPortal() { LK.clear(); location.reload(); }
+function lockPortal() { LK.clear(); if (LK.own) Staff.signOut(); else location.reload(); }
+// The own staff PIN. Returns true when this person may open the head's part.
+var NO_STAFF = 'No staff are on your name for leave approval. If you approve leave, please tell HR.';
+function ownPass() { return Staff.call({ action: 'pass', portal: 'mjsr-leave-tracker', key: Staff.key() }); }
+async function ownSignIn(quiet) {
+  if (LK.own) return true;
+  if (LK.token) return LK.tier === 'M';
+  var r = Staff.key() ? await ownPass() : { signin: true };
+  if (r.signin && !quiet) { await Staff.ask(''); r = await ownPass(); }
+  if (!r.ok) { ownWhy = r.deny ? NO_STAFF : (r.error || 'Please try again.'); return false; }
+  if (LK.token) return LK.tier === 'M'; // HR signed in meanwhile
+  LK.own = (await Staff.ready('mjsr-leave-tracker')).name; LK.tier = 'S';
+  showSignedIn(); loadMine(); countPending();
+  return true;
+}
+var ownWhy = '';
+function alertNoStaff() { navTo('approvals', document.getElementById('approvalsNavBtn')); showOwnErr(); }
+function showOwnErr() { var e = document.getElementById('ownErr'); e.textContent = ownWhy; e.style.display = 'block'; }
+async function openOwn() {
+  var b = document.getElementById('ownBtn'); if (b.disabled) return;
+  b.disabled = true; b.textContent = 'Please wait...'; document.getElementById('ownErr').style.display = 'none';
+  var ok = await ownSignIn();
+  b.disabled = false; b.textContent = 'Sign in with my own staff PIN';
+  if (ok) openApprovContent(); else showOwnErr();
+}
+async function loadMine() { var r = await api({ action: 'getEmployees' }); if (r.success) { employees = r.employees; fillSelects(); populateApHistDepts(); } }
+async function countPending() { var r = await api({ action: 'getPendingLeave' }); if (r.success) showCount(r.entries.length); }
+function showCount(n) { document.getElementById('approvalsNavBtn').innerHTML = '&#x2705; Approvals' + (n ? ' (' + n + ')' : ''); }
+// A head sees only own staff in the lists; everybody else sees all names.
+function seenStaff() { return LK.own ? employees.filter(function(e) { return e.mine; }) : employees; }
 function showSignedIn() {
-  document.getElementById('signOutBtn').style.display = LK.tier ? 'inline-flex' : 'none';
+  document.getElementById('signOutBtn').style.display = LK.tier && !LK.own ? 'inline-flex' : 'none';
   // Heads do not see the HR tabs. HR signs out first, then uses the HR PIN.
   document.querySelectorAll('#mainNav .nav-btn').forEach(function(b) {
     b.style.display = LK.tier === 'S' && ['adjust', 'admin', 'upload', 'config'].indexOf(b.dataset.tab) !== -1 ? 'none' : '';
@@ -1107,7 +1160,13 @@ function saveApproverName() { var v = document.getElementById('approverNameInp')
 function openApprovContent() {
   document.getElementById('approvPinScreen').style.display = 'none';
   document.getElementById('approvContent').style.display = 'block';
-  document.getElementById('approverNameInp').value = lsGet(APPROVER_KEY) || '';
+  var nm = document.getElementById('approverNameInp');
+  nm.value = LK.own || lsGet(APPROVER_KEY) || '';
+  if (LK.own) {
+    document.getElementById('apprBarTxt').textContent = 'You see the staff whose leave comes to you.';
+    document.getElementById('apprLockBtn').style.display = 'none';
+    [nm, document.getElementById('rejectByInp')].forEach(function(i) { i.readOnly = true; i.style.background = '#f1f5f9'; });
+  }
   loadPending(); loadApprovalHistory(); populateApHistDepts();
 }
 function checkApprovPin() { pinCheck('approvPinInp', 'approvPinErr', openApprovContent); }
@@ -1135,7 +1194,7 @@ function fillSelects() {
   ['histEmpSel','adjEmpSel','editEmpSel','voidEmpSel'].forEach(function(id) {
     var el = document.getElementById(id); if (!el) return;
     var v = el.value;
-    el.innerHTML = (id === 'histEmpSel' ? '<option value="">All Employees</option>' : '<option value="">Select employee...</option>') + employees.map(function(e) { return '<option value="' + e.id + '">' + e.name + ' (' + e.department + ')</option>'; }).join('');
+    el.innerHTML = (id === 'histEmpSel' ? '<option value="">All Employees</option>' : '<option value="">Select employee...</option>') + (id === 'histEmpSel' ? seenStaff() : employees).map(function(e) { return '<option value="' + e.id + '">' + e.name + ' (' + e.department + ')</option>'; }).join('');
     el.value = v;
   });
 }
@@ -1154,7 +1213,7 @@ async function onEmployeeSelect() {
   if (!r.success) { showAlert('submitAlert', 'e', r.message); return; }
   curBal = r.balance; renderBal(curBal); updateSubmitBtn();
 }
-// Without the heads or HR PIN nobody sees a balance. The script checks the days when the request is sent.
+// Nobody sees a balance, only the head of that person and HR. The script checks the days when the request is sent.
 var balPrivate = false;
 function showBalPrivate() {
   document.getElementById('balDisplay').innerHTML = '<div style="grid-column:1/-1;padding:10px 0;color:var(--muted)">Balances are private. To know your days, ask Administration (Abid or Ashfaq).</div>';
@@ -1341,8 +1400,8 @@ async function loadPending(){
   wrap.innerHTML='<div class="empty"><div class="empty-ic">&#x23F3;</div>Loading...</div>';
   var r=await api({action:'getPendingLeave'});
   if(!r.success){wrap.innerHTML='<div class="empty"><div class="empty-ic">&#x26A0;</div>'+r.message+'</div>';return;}
-  pendingEntries=r.entries;
-  if(!r.entries.length){wrap.innerHTML='<div class="empty"><div class="empty-ic">&#x2705;</div>No pending requests. All caught up.</div>';return;}
+  pendingEntries=r.entries; showCount(r.entries.length);
+  if(!r.entries.length){wrap.innerHTML='<div class="empty"><div class="empty-ic">&#x2705;</div>No request waits for you.</div>';return;}
   var tc={Annual:'annual',Casual:'casual',Sick:'sick',Special:'special',Monthly:'monthly'};
   wrap.innerHTML='<div class="tbl-wrap"><table><thead><tr><th>Log ID</th><th>Submitted</th><th>Employee</th><th>Dept</th><th>Type</th><th>Days</th><th>Start</th><th>End</th><th>Submitted By</th><th>Notes</th><th>Actions</th></tr></thead><tbody>'+
     r.entries.map(function(e,idx){
@@ -1384,7 +1443,7 @@ function openRejectModal(logId, name, type, days) { pendingRejectId=logId; docum
 function closeRejectModal() { document.getElementById('rejectModal').style.display='none'; pendingRejectId=''; }
 async function executeReject() { var by=document.getElementById('rejectByInp').value.trim(),rsn=document.getElementById('rejectReasonInp').value.trim(); if(!by||!rsn){showAlert('rejectModalAlert','e','Please enter your name and a reason.');return;} var btn=document.getElementById('rejectConfirmBtn'); btn.innerHTML='<span class="spin"></span> Processing...'; btn.disabled=true; var r=await api({action:'rejectLeave',logId:pendingRejectId,rejectedBy:by,reason:rsn}); btn.innerHTML='Confirm Rejection'; if(r.success){closeRejectModal();showAlert('pendingAlert','s','&#x2713; '+r.message);loadPending();loadApprovalHistory();}else{showAlert('rejectModalAlert','e','&#x2717; '+r.message);btn.disabled=false;} }
 async function loadApprovalHistory() { var wrap=document.getElementById('apHistTable'),status=document.getElementById('apHistStatus').value,dept=document.getElementById('apHistDept').value,type=document.getElementById('apHistType').value; wrap.innerHTML='<div class="empty"><div class="empty-ic">&#x23F3;</div>Loading...</div>'; var r=await api({action:'getAllLeaveLog',status:status,dept:dept,type:type}); if(!r.success){wrap.innerHTML='<div class="empty">'+r.message+'</div>';return;} if(!r.entries.length){wrap.innerHTML='<div class="empty"><div class="empty-ic">&#x1F4CB;</div>No records found.</div>';return;} var tc={Annual:'annual',Casual:'casual',Sick:'sick',Special:'special',Monthly:'monthly'},sc={Pending:'pending',Approved:'approved',Rejected:'rejected'}; wrap.innerHTML='<div class="tbl-wrap"><table><thead><tr><th>Log ID</th><th>Date</th><th>Employee</th><th>Dept</th><th>Type</th><th>Days</th><th>Start</th><th>End</th><th>Submitted By</th><th>Status</th><th>Notes</th></tr></thead><tbody>'+r.entries.map(function(e){return '<tr><td><code style="font-size:11px">'+e.logId+'</code></td><td style="font-size:12px;color:var(--muted)">'+e.timestamp+'</td><td><strong>'+e.employeeName+'</strong></td><td style="font-size:12px">'+e.department+'</td><td><span class="bdg bdg-'+(tc[e.leaveType]||'annual')+'">'+e.leaveType+'</span></td><td>'+e.days.toFixed(1)+'</td><td style="font-size:12px">'+esc(e.startDate)+'</td><td style="font-size:12px">'+esc(e.endDate)+'</td><td style="font-size:12px">'+esc(e.submittedBy)+'</td><td><span class="bdg bdg-'+(sc[e.status]||'pending')+'">'+e.status+'</span></td><td style="font-size:12px;color:var(--muted)">'+esc(e.notes||'-')+'</td></tr>';}).join('')+'</tbody></table></div>'; }
-function populateApHistDepts() { var sel=document.getElementById('apHistDept'),cur=sel.value,depts=[]; employees.forEach(function(e){if(depts.indexOf(e.department)===-1)depts.push(e.department);}); depts.sort(); sel.innerHTML='<option value="">All Departments</option>'+depts.map(function(d){return '<option value="'+d+'">'+d+'</option>';}).join(''); sel.value=cur; }
+function populateApHistDepts() { var sel=document.getElementById('apHistDept'),cur=sel.value,depts=[]; seenStaff().forEach(function(e){if(depts.indexOf(e.department)===-1)depts.push(e.department);}); depts.sort(); sel.innerHTML='<option value="">All Departments</option>'+depts.map(function(d){return '<option value="'+d+'">'+d+'</option>';}).join(''); sel.value=cur; }
 function goUploadStep(n) { [1,2,3].forEach(function(i){document.getElementById('upanel-'+i).style.display=i===n?'block':'none';var s=document.getElementById('ustep'+i);s.classList.toggle('active',i===n);s.classList.toggle('done',i<n);}); if(n===3)buildUploadSummary(); }
 function switchUploadMethod(method,btn) { document.querySelectorAll('#tab-upload .cfg-btn').forEach(function(b){b.classList.remove('active');}); btn.classList.add('active'); document.getElementById('method-file').style.display=method==='file'?'block':'none'; document.getElementById('method-paste').style.display=method==='paste'?'block':'none'; }
 function downloadTemplate() { if(typeof XLSX==='undefined'){alert('Excel library loading, please wait.');return;} var wb=XLSX.utils.book_new(),headers=['Employee_ID','Name','Designation','Department','Tier','Active'],hints=['Leave blank for auto-assign','Full name - REQUIRED','Job title - REQUIRED','Select from list - REQUIRED','T1/T2/T3/T4/T5 - REQUIRED','Yes or No'],samples=[['','Ahmad Shah','Security Guard','ADMINISTRATION, SEC & PR','T1','Yes'],['','Zaid Islam','Electrician','ELECTRICAL','T1','Yes'],['','Sara Bibi','Customer Service Rep','SALES & SERVICES','T2','Yes']]; var ws=XLSX.utils.aoa_to_sheet([headers,hints].concat(samples)); ws['!cols']=[{wch:18},{wch:24},{wch:28},{wch:34},{wch:10},{wch:8}]; XLSX.utils.book_append_sheet(wb,ws,'Staff Upload Template'); XLSX.writeFile(wb,'MJSR_Staff_Upload_Template.xlsx'); }
