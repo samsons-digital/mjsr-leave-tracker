@@ -293,6 +293,7 @@ tr.row-d td{background:var(--amber-bg)}
     <button class="nav-btn" data-tab="upload">&#x1F4E4; Upload Staff</button>
     <button class="nav-btn" data-tab="calendar">&#x1F4C5; Calendar</button>
     <button class="nav-btn cfg-btn" data-tab="config" id="configNavBtn">&#x2699;&#xFE0F; Config</button>
+    <button class="nav-btn" id="hrBtn" style="display:none" onclick="showHr()">HR</button>
   </nav>
 </div>
 
@@ -875,7 +876,7 @@ const LK = {
   },
   save(r, remember) {
     this.clear(); // an older sign-in must not come back after this one
-    this.token = r.token; this.tier = r.tier;
+    this.token = r.token; this.tier = r.tier; this.own = ''; // now HR
     try { (remember ? localStorage : sessionStorage).setItem(this.key, r.token); } catch (e) {}
   },
   clear() {
@@ -1038,7 +1039,7 @@ function scheduleCalMidnightRefresh() {
 }
 
 document.addEventListener('DOMContentLoaded', function() {
-  document.querySelectorAll('#mainNav .nav-btn').forEach(function(btn) {
+  document.querySelectorAll('#mainNav .nav-btn[data-tab]').forEach(function(btn) {
     btn.addEventListener('click', function() { navTo(btn.dataset.tab, btn); });
   });
   document.getElementById('adjPinInp').addEventListener('keydown',    function(e) { if (e.key === 'Enter') checkAdjPin(); });
@@ -1126,6 +1127,8 @@ async function ownSignIn(quiet) {
   return true;
 }
 var ownWhy = '';
+// A head who is also HR: shows the HR tabs, they still ask for the HR PIN.
+function showHr() { document.getElementById('hrBtn').style.display = 'none'; ['adjust', 'admin', 'upload', 'config'].forEach(function(t) { document.querySelector('#mainNav [data-tab=' + t + ']').style.display = ''; }); }
 function alertNoStaff() { navTo('approvals', document.getElementById('approvalsNavBtn')); showOwnErr(); }
 function showOwnErr() { var e = document.getElementById('ownErr'); e.textContent = ownWhy; e.style.display = 'block'; }
 async function openOwn() {
@@ -1142,8 +1145,9 @@ function showCount(n) { document.getElementById('approvalsNavBtn').innerHTML = '
 function seenStaff() { return LK.own ? employees.filter(function(e) { return e.mine; }) : employees; }
 function showSignedIn() {
   document.getElementById('signOutBtn').style.display = LK.tier && !LK.own ? 'inline-flex' : 'none';
-  // Heads do not see the HR tabs. HR signs out first, then uses the HR PIN.
-  document.querySelectorAll('#mainNav .nav-btn').forEach(function(b) {
+  document.getElementById('hrBtn').style.display = LK.own ? '' : 'none';
+  // Heads do not see the HR tabs, only the button HR.
+  document.querySelectorAll('#mainNav .nav-btn[data-tab]').forEach(function(b) {
     b.style.display = LK.tier === 'S' && ['adjust', 'admin', 'upload', 'config'].indexOf(b.dataset.tab) !== -1 ? 'none' : '';
   });
 }
