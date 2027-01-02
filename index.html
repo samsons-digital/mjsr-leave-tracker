@@ -89,6 +89,7 @@ tr.row-d td{background:var(--amber-bg)}
 .bdg-casual{background:var(--purple-bg);color:var(--purple)}
 .bdg-sick{background:var(--amber-bg);color:var(--amber)}
 .bdg-special{background:var(--accent-bg);color:var(--accent)}
+.bdg-on-leave{background:#dbeafe;color:#1d4ed8}
 .bdg-monthly{background:#f0f9ff;color:#0369a1}
 .bdg-approved{background:var(--accent-bg);color:var(--accent)}
 .bdg-pending{background:#fef9c3;color:#854d0e}
@@ -257,6 +258,7 @@ tr.row-d td{background:var(--amber-bg)}
 .cal-block.casual{background:#4ade80}
 .cal-block.sick{background:#86efac}
 .cal-block.special{background:#15803d}
+.cal-block.away{background:#60a5fa}
 .cal-block.monthly{background:#bbf7d0;border:1px solid #86efac}
 .cal-block.pending{background:#e5e7eb;border:2px dashed #9ca3af}
 .cal-block.rejected{background:#fee2e2;border:1px solid #fca5a5;opacity:.5}
@@ -302,6 +304,7 @@ tr.row-d td{background:var(--amber-bg)}
 <!-- SUBMIT LEAVE -->
 <div id="tab-submit" class="tab active">
   <div class="sec-hdr"><div class="sec-title">Submit Leave Request</div></div>
+  <div id="topAlert"></div>
   <div class="card">
     <div class="card-title">Select Employee</div>
     <div class="card-sub">Search by name or department then click to select.</div>
@@ -792,6 +795,7 @@ tr.row-d td{background:var(--amber-bg)}
     <div class="cal-legend-item"><div class="cal-legend-dot" style="background:#86efac"></div>Sick</div>
     <div class="cal-legend-item"><div class="cal-legend-dot" style="background:#15803d"></div>Special</div>
     <div class="cal-legend-item"><div class="cal-legend-dot" style="background:#bbf7d0;border:1px solid #86efac"></div>Monthly</div>
+    <div class="cal-legend-item"><div class="cal-legend-dot" style="background:#60a5fa"></div>On leave</div>
     <div class="cal-legend-item"><div class="cal-legend-dot" style="background:#e5e7eb;border:2px dashed #9ca3af"></div>Pending</div>
     <div class="cal-legend-item"><div class="cal-legend-dot" style="background:#fee2e2;border:1px solid #fca5a5;opacity:.6"></div>Rejected</div>
   </div>
@@ -992,7 +996,7 @@ function renderCalendar(){
   if(!emps.length){document.getElementById('calContainer').innerHTML='<div style="text-align:center;padding:40px;color:var(--muted)">No employees found.</div>';return;}
   var deptGroups={};
   emps.forEach(function(e){if(!deptGroups[e.department])deptGroups[e.department]=[];deptGroups[e.department].push(e);});
-  var typeClass={Annual:'annual',Casual:'casual',Sick:'sick',Special:'special',Monthly:'monthly'};
+  var typeClass={Annual:'annual',Casual:'casual',Sick:'sick',Special:'special',Monthly:'monthly','On leave':'away'};
   var headerCells='<th class="cal-head-emp">Employee</th>';
   for(var d=1;d<=days;d++){
     var iw=false,it=d===todayDay;
@@ -1051,7 +1055,7 @@ document.addEventListener('DOMContentLoaded', function() {
   loadEmployees().then(function() {
     // Already signed in on this device: no PIN again. Others see the open form as always.
     if (Staff.key() && !LK.token) return ownSignIn(true);
-  }).then(function() { if (location.hash === '#approvals') navTo('approvals', document.getElementById('approvalsNavBtn')); });
+  }).then(function() { if (location.hash === '#approvals' && !(LK.own && !approves())) navTo('approvals', document.getElementById('approvalsNavBtn')); });
   var t = new Date().toISOString().split('T')[0];
   document.getElementById('startDate').value = t;
   document.getElementById('endDate').value   = t;
@@ -1112,43 +1116,52 @@ async function pinCheck(inputId, errId, onSuccess) {
   setTimeout(function() { err.style.display = 'none'; }, 5000);
 }
 function lockPortal() { LK.clear(); if (LK.own) Staff.signOut(); else location.reload(); }
-// The own staff PIN. Returns true when this person may open the head's part.
-var NO_STAFF = 'No staff are on your name for leave approval. If you approve leave, please tell HR.';
+// The own staff PIN. Returns true when signed in. Everyone sees and sends for all staff, only an approver gets Approvals and Dashboard.
+var NO_STAFF = 'You are signed in. No leave comes to you for approval, but you can see the days of all staff and send leave for anyone here.';
 function ownPass() { return Staff.call({ action: 'pass', portal: 'mjsr-leave-tracker', key: Staff.key() }); }
 async function ownSignIn(quiet) {
   if (LK.own) return true;
   if (LK.token) return LK.tier === 'M';
   var r = Staff.key() ? await ownPass() : { signin: true };
   if (r.signin && !quiet) { await Staff.ask(''); r = await ownPass(); }
-  if (!r.ok) { ownWhy = r.deny ? NO_STAFF : (r.error || 'Please try again.'); return false; }
+  if (!r.ok) { ownWhy = r.error || 'Please try again.'; return false; }
   if (LK.token) return LK.tier === 'M'; // HR signed in meanwhile
+  if (LK.own) return true;
   LK.own = (await Staff.ready('mjsr-leave-tracker')).name; LK.tier = 'S';
-  showSignedIn(); loadMine(); countPending();
+  await loadMine(); showSignedIn(); if (approves()) countPending();
+  if (curEmp) onEmployeeSelect();
   return true;
 }
 var ownWhy = '';
 // A head who is also HR: shows the HR tabs, they still ask for the HR PIN.
 function showHr() { document.getElementById('hrBtn').style.display = 'none'; ['adjust', 'admin', 'upload', 'config'].forEach(function(t) { document.querySelector('#mainNav [data-tab=' + t + ']').style.display = ''; }); }
-function alertNoStaff() { navTo('approvals', document.getElementById('approvalsNavBtn')); showOwnErr(); }
+function alertNoStaff() { navTo('submit', document.querySelector('#mainNav [data-tab=submit]')); showAlert('topAlert', 'e', ownWhy); }
 function showOwnErr() { var e = document.getElementById('ownErr'); e.textContent = ownWhy; e.style.display = 'block'; }
 async function openOwn() {
   var b = document.getElementById('ownBtn'); if (b.disabled) return;
   b.disabled = true; b.textContent = 'Please wait...'; document.getElementById('ownErr').style.display = 'none';
   var ok = await ownSignIn();
   b.disabled = false; b.textContent = 'Sign in with my own staff PIN';
+  if (ok && LK.own && !approves()) { navTo('submit', document.querySelector('#mainNav [data-tab=submit]')); showAlert('topAlert', 'i', NO_STAFF); return; }
   if (ok) openApprovContent(); else showOwnErr();
 }
 async function loadMine() { var r = await api({ action: 'getEmployees' }); if (r.success) { employees = r.employees; fillSelects(); populateApHistDepts(); } }
 async function countPending() { var r = await api({ action: 'getPendingLeave' }); if (r.success) showCount(r.entries.length); }
 function showCount(n) { document.getElementById('approvalsNavBtn').innerHTML = '&#x2705; Approvals' + (n ? ' (' + n + ')' : ''); }
-// A head sees only own staff in the lists; everybody else sees all names.
+// Approvals: with the own PIN only the departments of the staff whose leave comes to you. All other lists show all names.
 function seenStaff() { return LK.own ? employees.filter(function(e) { return e.mine; }) : employees; }
+function approves() { return employees.some(function(e) { return e.mine; }); }
 function showSignedIn() {
   document.getElementById('signOutBtn').style.display = LK.tier && !LK.own ? 'inline-flex' : 'none';
   document.getElementById('hrBtn').style.display = LK.own ? '' : 'none';
-  // Heads do not see the HR tabs, only the button HR.
+  var by = document.getElementById('submittedBy');
+  if (LK.own) by.value = LK.own; else if (by.readOnly) by.value = '';
+  by.readOnly = !!LK.own; by.style.background = LK.own ? '#f1f5f9' : '';
+  // Nobody but HR sees the HR tabs, only the button HR.
   document.querySelectorAll('#mainNav .nav-btn[data-tab]').forEach(function(b) {
-    b.style.display = LK.tier === 'S' && ['adjust', 'admin', 'upload', 'config'].indexOf(b.dataset.tab) !== -1 ? 'none' : '';
+    var t = b.dataset.tab, hide = LK.tier === 'S' && ['adjust', 'admin', 'upload', 'config'].indexOf(t) !== -1;
+    if (LK.own && !approves() && (t === 'approvals' || t === 'dashboard')) hide = true;
+    b.style.display = hide ? 'none' : '';
   });
 }
 
@@ -1198,7 +1211,7 @@ function fillSelects() {
   ['histEmpSel','adjEmpSel','editEmpSel','voidEmpSel'].forEach(function(id) {
     var el = document.getElementById(id); if (!el) return;
     var v = el.value;
-    el.innerHTML = (id === 'histEmpSel' ? '<option value="">All Employees</option>' : '<option value="">Select employee...</option>') + (id === 'histEmpSel' ? seenStaff() : employees).map(function(e) { return '<option value="' + e.id + '">' + e.name + ' (' + e.department + ')</option>'; }).join('');
+    el.innerHTML = (id === 'histEmpSel' ? '<option value="">All Employees</option>' : '<option value="">Select employee...</option>') + employees.map(function(e) { return '<option value="' + e.id + '">' + e.name + ' (' + e.department + ')</option>'; }).join('');
     el.value = v;
   });
 }
@@ -1209,7 +1222,7 @@ async function onEmployeeSelect() {
   document.getElementById('empStrip').innerHTML = '<div class="emp-strip"><div class="emp-av">' + curEmp.name.charAt(0) + '</div><div><div class="emp-name">' + curEmp.name + '</div><div class="emp-meta">' + curEmp.designation + ' &middot; ' + curEmp.department + '</div></div><div style="margin-left:auto;font-size:11px;color:var(--muted)">' + curEmp.id + '</div></div>';
   document.getElementById('empDetailSection').style.display = 'block';
   document.getElementById('balDisplay').innerHTML = '<div style="grid-column:1/-1;text-align:center;padding:16px;color:var(--muted)">Loading...</div>';
-  curBal = null; balPrivate = !LK.tier; clearAlert('submitAlert');
+  curBal = null; balPrivate = !LK.tier; clearAlert('submitAlert'); clearAlert('topAlert');
   if (balPrivate) { showBalPrivate(); return; }
   var who = curEmp.id, r = await api({ action: 'getBalance', employeeId: who });
   if (!curEmp || curEmp.id !== who) return; // another name was chosen meanwhile
@@ -1217,11 +1230,16 @@ async function onEmployeeSelect() {
   if (!r.success) { showAlert('submitAlert', 'e', r.message); return; }
   curBal = r.balance; renderBal(curBal); updateSubmitBtn();
 }
-// Nobody sees a balance, only the head of that person and HR. The script checks the days when the request is sent.
+// A balance needs a sign-in, with the own staff PIN or the HR PIN. The script checks the days when the request is sent.
 var balPrivate = false;
 function showBalPrivate() {
-  document.getElementById('balDisplay').innerHTML = '<div style="grid-column:1/-1;padding:10px 0;color:var(--muted)">Balances are private. To know your days, ask Administration (Abid or Ashfaq).</div>';
+  document.getElementById('balDisplay').innerHTML = '<div style="grid-column:1/-1;padding:6px 0;color:var(--muted)"><button type="button" id="seeDays" class="btn btn-g" style="margin-bottom:10px" onclick="seeDays()">See the leave days with my staff PIN</button><br>No PIN? You can still send the request. Any colleague who has a PIN can look up your days.</div>';
   document.getElementById('balWarnings').innerHTML = ''; document.getElementById('balPreview').style.display = 'none'; updateSubmitBtn();
+}
+async function seeDays() {
+  var b = document.getElementById('seeDays'); b.disabled = true; b.textContent = 'Please wait...';
+  if (await ownSignIn()) return;
+  showBalPrivate(); showAlert('submitAlert', 'e', ownWhy);
 }
 function renderBal(b) {
   var types = ['Annual','Casual','Sick','Special','Monthly'], cls = ['annual','casual','sick','special','monthly'], lbls = ['Annual Leave','Casual Leave','Sick Leave','Special Occasion','Monthly Leave'];
@@ -1266,7 +1284,7 @@ function resetForm() {
   document.getElementById('empSelect').selectedIndex = -1; document.getElementById('empSearch').value = '';
   document.getElementById('empDetailSection').style.display = 'none'; clearAlert('submitAlert');
   ['leaveType','leaveDays','leaveNotes','submittedBy'].forEach(function(id) { document.getElementById(id).value = ''; });
-  document.getElementById('balPreview').style.display = 'none'; curEmp = null; curBal = null; renderEmpList(employees);
+  document.getElementById('balPreview').style.display = 'none'; curEmp = null; curBal = null; renderEmpList(employees); showSignedIn();
 }
 async function loadHistory() {
   var id = document.getElementById('histEmpSel').value, tb = document.getElementById('histBody');
@@ -1276,12 +1294,13 @@ async function loadHistory() {
   histAll = r.history; renderHistory(histAll);
 }
 function filterHistory() { var t = document.getElementById('histTypeSel').value; renderHistory(t ? histAll.filter(function(h) { return h['Leave_Type'] === t; }) : histAll); }
+function histNum(v) { return v === '' ? '-' : parseFloat(v||0).toFixed(2); }
 function renderHistory(rows) {
   var tb = document.getElementById('histBody');
   if (!rows.length) { tb.innerHTML = '<tr><td colspan="11"><div class="empty"><div class="empty-ic">&#x1F4CB;</div>No records found.</div></td></tr>'; return; }
   tb.innerHTML = rows.map(function(r) {
-    var tc = (r['Leave_Type']||'').toLowerCase(), sc = (r['Status']||'').toLowerCase().replace(/\s/g,'-'), dt = r['Timestamp'] ? new Date(r['Timestamp']).toLocaleDateString('en-GB',{day:'2-digit',month:'short',year:'numeric'}) : '-', vo = (r['Status']||'').toLowerCase().indexOf('void') !== -1;
-    return '<tr' + (vo ? ' class="voided"' : '') + '><td><code style="font-size:11px">' + (r['Log_ID']||'-') + '</code></td><td style="font-size:12px;color:var(--muted)">' + dt + '</td><td><strong>' + (r['Employee_Name']||'-') + '</strong></td><td>' + (r['Department']||'-') + '</td><td><span class="bdg bdg-' + tc + '">' + (r['Leave_Type']||'-') + '</span></td><td><strong>' + parseFloat(r['Days_Requested']||0).toFixed(1) + '</strong></td><td style="font-size:12px">' + (r['Start_Date']||'-') + '</td><td style="font-size:12px">' + (r['End_Date']||'-') + '</td><td>' + parseFloat(r['Balance_Before']||0).toFixed(2) + '</td><td><strong>' + parseFloat(r['Balance_After']||0).toFixed(2) + '</strong></td><td><span class="bdg bdg-' + sc + '">' + (r['Status']||'-') + '</span></td></tr>';
+    var tc = (r['Leave_Type']||'').toLowerCase().replace(/\s/g,'-'), sc = (r['Status']||'').toLowerCase().replace(/\s/g,'-'), dt = r['Timestamp'] ? new Date(r['Timestamp']).toLocaleDateString('en-GB',{day:'2-digit',month:'short',year:'numeric'}) : '-', vo = (r['Status']||'').toLowerCase().indexOf('void') !== -1;
+    return '<tr' + (vo ? ' class="voided"' : '') + '><td><code style="font-size:11px">' + (r['Log_ID']||'-') + '</code></td><td style="font-size:12px;color:var(--muted)">' + dt + '</td><td><strong>' + (r['Employee_Name']||'-') + '</strong></td><td>' + (r['Department']||'-') + '</td><td><span class="bdg bdg-' + tc + '">' + (r['Leave_Type']||'-') + '</span></td><td><strong>' + parseFloat(r['Days_Requested']||0).toFixed(1) + '</strong></td><td style="font-size:12px">' + (r['Start_Date']||'-') + '</td><td style="font-size:12px">' + (r['End_Date']||'-') + '</td><td>' + histNum(r['Balance_Before']) + '</td><td><strong>' + histNum(r['Balance_After']) + '</strong></td><td><span class="bdg bdg-' + sc + '">' + (r['Status']||'-') + '</span>' + (r['Answer'] ? '<div style="font-size:11px;color:var(--muted);margin-top:3px">' + esc(r['Answer']) + '</div>' : '') + '</td></tr>';
   }).join('');
 }
 async function loadDashboard() {
@@ -1317,7 +1336,7 @@ function filterAdminLog(){
 function renderAdminLog(rows){
   var wrap=document.getElementById('adminLogTable');
   if(!rows.length){wrap.innerHTML='<div class="empty"><div class="empty-ic">&#x1F4CB;</div>No entries found.</div>';return;}
-  var tc={Annual:'annual',Casual:'casual',Sick:'sick',Special:'special',Monthly:'monthly'};
+  var tc={Annual:'annual',Casual:'casual',Sick:'sick',Special:'special',Monthly:'monthly','On leave':'away'};
   var sc={Pending:'pending',Approved:'approved',Rejected:'rejected'};
   wrap.innerHTML='<div class="tbl-wrap"><table><thead><tr><th>Log ID</th><th>Date</th><th>Employee</th><th>Dept</th><th>Type</th><th>Days</th><th>Start</th><th>End</th><th>Before</th><th>After</th><th>Status</th><th>Actions</th></tr></thead><tbody>'+
     rows.map(function(e,idx){
@@ -1406,7 +1425,7 @@ async function loadPending(){
   if(!r.success){wrap.innerHTML='<div class="empty"><div class="empty-ic">&#x26A0;</div>'+r.message+'</div>';return;}
   pendingEntries=r.entries; showCount(r.entries.length);
   if(!r.entries.length){wrap.innerHTML='<div class="empty"><div class="empty-ic">&#x2705;</div>No request waits for you.</div>';return;}
-  var tc={Annual:'annual',Casual:'casual',Sick:'sick',Special:'special',Monthly:'monthly'};
+  var tc={Annual:'annual',Casual:'casual',Sick:'sick',Special:'special',Monthly:'monthly','On leave':'away'};
   wrap.innerHTML='<div class="tbl-wrap"><table><thead><tr><th>Log ID</th><th>Submitted</th><th>Employee</th><th>Dept</th><th>Type</th><th>Days</th><th>Start</th><th>End</th><th>Submitted By</th><th>Notes</th><th>Actions</th></tr></thead><tbody>'+
     r.entries.map(function(e,idx){
       return '<tr>'+
