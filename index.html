@@ -1055,7 +1055,7 @@ document.addEventListener('DOMContentLoaded', function() {
   loadEmployees().then(function() {
     // Already signed in on this device: no PIN again. Others see the open form as always.
     if (Staff.key() && !LK.token) return ownSignIn(true);
-  }).then(function() { if (location.hash === '#approvals' && !(LK.own && !approves())) navTo('approvals', document.getElementById('approvalsNavBtn')); });
+  }).then(function() { if (location.hash === '#approvals' && !noApprover()) navTo('approvals', document.getElementById('approvalsNavBtn')); });
   var t = new Date().toISOString().split('T')[0];
   document.getElementById('startDate').value = t;
   document.getElementById('endDate').value   = t;
@@ -1119,16 +1119,19 @@ function lockPortal() { LK.clear(); if (LK.own) Staff.signOut(); else location.r
 // The own staff PIN. Returns true when signed in. Everyone sees and sends for all staff, only an approver gets Approvals and Dashboard.
 var NO_STAFF = 'You are signed in. No leave comes to you for approval, but you can see the days of all staff and send leave for anyone here.';
 function ownPass() { return Staff.call({ action: 'pass', portal: 'mjsr-leave-tracker', key: Staff.key() }); }
+var ownReady = null; // the names, with a mark on the staff whose leave comes to this person
 async function ownSignIn(quiet) {
-  if (LK.own) return true;
+  if (LK.own && await ownReady) return true;
   if (LK.token) return LK.tier === 'M';
   var r = Staff.key() ? await ownPass() : { signin: true };
   if (r.signin && !quiet) { await Staff.ask(''); r = await ownPass(); }
   if (!r.ok) { ownWhy = r.error || 'Please try again.'; return false; }
   if (LK.token) return LK.tier === 'M'; // HR signed in meanwhile
-  if (LK.own) return true;
+  if (LK.own && await ownReady) return true;
   LK.own = (await Staff.ready('mjsr-leave-tracker')).name; LK.tier = 'S';
-  await loadMine(); showSignedIn(); if (approves()) countPending();
+  ownReady = loadMine(); showSignedIn();
+  if (!await ownReady && !LK.token) { LK.own = LK.tier = ''; showSignedIn(); ownWhy = 'No connection. Please try again.'; return false; }
+  showSignedIn(); if (approves()) countPending();
   if (curEmp) onEmployeeSelect();
   return true;
 }
@@ -1142,15 +1145,20 @@ async function openOwn() {
   b.disabled = true; b.textContent = 'Please wait...'; document.getElementById('ownErr').style.display = 'none';
   var ok = await ownSignIn();
   b.disabled = false; b.textContent = 'Sign in with my own staff PIN';
-  if (ok && LK.own && !approves()) { navTo('submit', document.querySelector('#mainNav [data-tab=submit]')); showAlert('topAlert', 'i', NO_STAFF); return; }
+  if (ok && noApprover()) { navTo('submit', document.querySelector('#mainNav [data-tab=submit]')); showAlert('topAlert', 'i', NO_STAFF); return; }
   if (ok) openApprovContent(); else showOwnErr();
 }
-async function loadMine() { var r = await api({ action: 'getEmployees' }); if (r.success) { employees = r.employees; fillSelects(); populateApHistDepts(); } }
+async function loadMine() {
+  var r = await api({ action: 'getEmployees' }); if (!r.success) r = await api({ action: 'getEmployees' });
+  if (r.success) { employees = r.employees; fillSelects(); populateApHistDepts(); }
+  return r.success === true;
+}
 async function countPending() { var r = await api({ action: 'getPendingLeave' }); if (r.success) showCount(r.entries.length); }
 function showCount(n) { document.getElementById('approvalsNavBtn').innerHTML = '&#x2705; Approvals' + (n ? ' (' + n + ')' : ''); }
 // Approvals: with the own PIN only the departments of the staff whose leave comes to you. All other lists show all names.
 function seenStaff() { return LK.own ? employees.filter(function(e) { return e.mine; }) : employees; }
 function approves() { return employees.some(function(e) { return e.mine; }); }
+function noApprover() { return !!LK.own && employees.length > 0 && 'mine' in employees[0] && !approves(); } // known only when the names with the marks are here
 function showSignedIn() {
   document.getElementById('signOutBtn').style.display = LK.tier && !LK.own ? 'inline-flex' : 'none';
   document.getElementById('hrBtn').style.display = LK.own ? '' : 'none';
@@ -1160,7 +1168,7 @@ function showSignedIn() {
   // Nobody but HR sees the HR tabs, only the button HR.
   document.querySelectorAll('#mainNav .nav-btn[data-tab]').forEach(function(b) {
     var t = b.dataset.tab, hide = LK.tier === 'S' && ['adjust', 'admin', 'upload', 'config'].indexOf(t) !== -1;
-    if (LK.own && !approves() && (t === 'approvals' || t === 'dashboard')) hide = true;
+    if (noApprover() && (t === 'approvals' || t === 'dashboard')) hide = true;
     b.style.display = hide ? 'none' : '';
   });
 }
