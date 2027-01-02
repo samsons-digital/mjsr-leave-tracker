@@ -1294,13 +1294,14 @@ async function loadHistory() {
   histAll = r.history; renderHistory(histAll);
 }
 function filterHistory() { var t = document.getElementById('histTypeSel').value; renderHistory(t ? histAll.filter(function(h) { return h['Leave_Type'] === t; }) : histAll); }
+function histDay(v) { return /T\d\d:/.test(v) ? new Date(v).toLocaleDateString('en-GB',{day:'2-digit',month:'short',year:'numeric',timeZone:'Asia/Karachi'}) : v || '-'; }
 function histNum(v) { return v === '' ? '-' : parseFloat(v||0).toFixed(2); }
 function renderHistory(rows) {
   var tb = document.getElementById('histBody');
   if (!rows.length) { tb.innerHTML = '<tr><td colspan="11"><div class="empty"><div class="empty-ic">&#x1F4CB;</div>No records found.</div></td></tr>'; return; }
   tb.innerHTML = rows.map(function(r) {
     var tc = (r['Leave_Type']||'').toLowerCase().replace(/\s/g,'-'), sc = (r['Status']||'').toLowerCase().replace(/\s/g,'-'), dt = r['Timestamp'] ? new Date(r['Timestamp']).toLocaleDateString('en-GB',{day:'2-digit',month:'short',year:'numeric'}) : '-', vo = (r['Status']||'').toLowerCase().indexOf('void') !== -1;
-    return '<tr' + (vo ? ' class="voided"' : '') + '><td><code style="font-size:11px">' + (r['Log_ID']||'-') + '</code></td><td style="font-size:12px;color:var(--muted)">' + dt + '</td><td><strong>' + (r['Employee_Name']||'-') + '</strong></td><td>' + (r['Department']||'-') + '</td><td><span class="bdg bdg-' + tc + '">' + (r['Leave_Type']||'-') + '</span></td><td><strong>' + parseFloat(r['Days_Requested']||0).toFixed(1) + '</strong></td><td style="font-size:12px">' + (r['Start_Date']||'-') + '</td><td style="font-size:12px">' + (r['End_Date']||'-') + '</td><td>' + histNum(r['Balance_Before']) + '</td><td><strong>' + histNum(r['Balance_After']) + '</strong></td><td><span class="bdg bdg-' + sc + '">' + (r['Status']||'-') + '</span>' + (r['Answer'] ? '<div style="font-size:11px;color:var(--muted);margin-top:3px">' + esc(r['Answer']) + '</div>' : '') + '</td></tr>';
+    return '<tr' + (vo ? ' class="voided"' : '') + '><td><code style="font-size:11px">' + (r['Log_ID']||'-') + '</code></td><td style="font-size:12px;color:var(--muted)">' + dt + '</td><td><strong>' + (r['Employee_Name']||'-') + '</strong></td><td>' + (r['Department']||'-') + '</td><td><span class="bdg bdg-' + tc + '">' + (r['Leave_Type']||'-') + '</span></td><td><strong>' + parseFloat(r['Days_Requested']||0).toFixed(1) + '</strong></td><td style="font-size:12px">' + histDay(r['Start_Date']) + '</td><td style="font-size:12px">' + histDay(r['End_Date']) + '</td><td>' + histNum(r['Balance_Before']) + '</td><td><strong>' + histNum(r['Balance_After']) + '</strong></td><td><span class="bdg bdg-' + sc + '">' + (r['Status']||'-') + '</span>' + (r['Answer'] ? '<div style="font-size:11px;color:var(--muted);margin-top:3px">' + esc(r['Answer']) + '</div>' : '') + '</td></tr>';
   }).join('');
 }
 async function loadDashboard() {
